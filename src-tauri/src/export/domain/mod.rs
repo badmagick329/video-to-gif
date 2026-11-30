@@ -3,10 +3,6 @@
 //! frame-memory guard, the size estimate's methods, and what crosses IPC.
 
 pub mod args;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "export_command uses it in the next commit")
-)]
 pub mod command;
 pub mod estimate;
 pub mod memory;

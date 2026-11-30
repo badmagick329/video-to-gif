@@ -12,7 +12,7 @@ use std::time::Duration;
 use crate::export::domain::args::{SinglePass, gifski_args, job_args};
 use crate::export::domain::memory::MemoryEstimate;
 use crate::export::domain::outcome::{ExportError, ExportOutput, ExportProgress};
-use crate::export::domain::plan::{ExportPlan, output_name};
+use crate::export::domain::plan::ExportPlan;
 use crate::export::domain::progress::ProgressMeter;
 use crate::export::domain::settings::FileType;
 use crate::export::infrastructure::captions::CaptionFile;
@@ -202,10 +202,6 @@ pub fn run(
         .map_err(|err| ExportError::CaptionsFailed {
             reason: err.to_string(),
         })?;
-    let source_name = plan
-        .source
-        .file_name()
-        .map_or_else(|| "output".into(), |name| name.to_string_lossy());
 
     let mut results = Vec::new();
     for &file_type in &plan.selection.settings.file_types {
@@ -216,7 +212,7 @@ pub fn run(
                 plan,
                 env,
                 file_type,
-                &output_name(&source_name, file_type),
+                &plan.output_name(file_type),
                 captions.as_ref().map(CaptionFile::path),
                 control,
                 &mut on_progress,

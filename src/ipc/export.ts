@@ -6,7 +6,7 @@ import type { ClipCrop, ClipTrim, ExportRequest } from '../editor/lib/types';
 import type { SourceInfo } from './probe';
 
 // Mirrors of the export slice's IPC types in src-tauri/src/export/domain/ (outcome.rs, memory.rs,
-// estimate.rs, plan.rs); change them together. `ExportRequest` lives with the editor, which builds it.
+// estimate.rs, plan.rs, command.rs); change them together. `ExportRequest` lives with the editor, which builds it.
 
 /** One ticked file type's result. Failed and cancelled outputs leave no file behind. */
 export type ExportOutput =
@@ -71,6 +71,35 @@ export function runExport(
   destination: string
 ): Promise<ExportOutput[]> {
   return invoke<ExportOutput[]>('run_export', { request, destination });
+}
+
+/** One ticked file type's command (`export/domain/command.rs`), for the Command tab. */
+export type ExportCommand = {
+  fileType: FileType;
+  /**
+   * ffmpeg's arguments, without the program name, with the app's paths as `{input}`,
+   * `{output}` and `{captions}`.
+   */
+  ffmpeg: string;
+  /** gifski's arguments, likewise; present for a gifski GIF only. */
+  gifski?: string;
+  /**
+   * The whole line to paste into PowerShell or cmd: `ffmpeg <args>`, or
+   * `ffmpeg <args> | gifski <args>`, naming the real source and output. `{captions}` stays a
+   * token: the caption image exists only during an export.
+   */
+  runnable: string;
+};
+
+/**
+ * The command each ticked file type would run if exported into `destination`, in run order.
+ * Runs nothing. Rejects with an ExportError as runExport does.
+ */
+export function exportCommand(
+  request: ExportRequest,
+  destination: string
+): Promise<ExportCommand[]> {
+  return invoke<ExportCommand[]>('export_command', { request, destination });
 }
 
 /** Stops the running export; its remaining outputs settle as `cancelled`. */

@@ -14,10 +14,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::export::application::estimate::{self, Estimates};
 use crate::export::application::session_outputs::SessionOutputs;
 use crate::export::application::{self, Environment, Exports};
+use crate::export::domain::command::{self, ExportCommand};
 use crate::export::domain::estimate::SizeEstimate;
 use crate::export::domain::memory::MemoryEstimate;
 use crate::export::domain::outcome::{DestinationError, ExportError, ExportOutput, OutputError};
-use crate::export::domain::plan::{ExportRequest, MemoryRequest};
+use crate::export::domain::plan::{ExportPlan, ExportRequest, MemoryRequest};
 use crate::export::infrastructure::clipboard;
 use crate::export::infrastructure::destination::{self, SavedDestination};
 use crate::export::infrastructure::memory;
@@ -116,17 +117,7 @@ pub async fn run_export(
     request: ExportRequest,
     destination: String,
 ) -> Result<Vec<ExportOutput>, ExportError> {
-    // Trust boundary: the request comes from the frontend. Requiring an absolute path to a file
-    // also keeps the source from reaching ffmpeg as an option (`-...`) or a protocol URL.
-    let source = PathBuf::from(&request.path);
-    if !source.is_absolute() || !source.is_file() {
-        return Err(ExportError::NotFound { path: request.path });
-    }
-    let destination_dir = PathBuf::from(&destination);
-    if !destination_dir.is_absolute() || !destination_dir.is_dir() {
-        return Err(ExportError::DestinationNotFound { path: destination });
-    }
-    let plan = request.validate(destination_dir)?;
+    let plan = export_plan(request, destination)?;
 
     // ffmpeg runs for as long as the export takes; keep it off the async runtime's workers.
     tauri::async_runtime::spawn_blocking(move || {
@@ -169,6 +160,33 @@ pub async fn run_export(
     })
     .await
     .expect("run_export task panicked")
+}
+
+/// The ffmpeg command each ticked file type of `request` would run if exported into
+/// `destination`, in run order, for the Command tab. Validates as `run_export` does and rejects
+/// with the same [`ExportError`]s; runs nothing and writes nothing.
+#[tauri::command]
+pub fn export_command(
+    request: ExportRequest,
+    destination: String,
+) -> Result<Vec<ExportCommand>, ExportError> {
+    let plan = export_plan(request, destination)?;
+    Ok(command::export_commands(&plan))
+}
+
+/// `request` checked into a plan exporting into `destination`.
+fn export_plan(request: ExportRequest, destination: String) -> Result<ExportPlan, ExportError> {
+    // Trust boundary: the request comes from the frontend. Requiring an absolute path to a file
+    // also keeps the source from reaching ffmpeg as an option (`-...`) or a protocol URL.
+    let source = PathBuf::from(&request.path);
+    if !source.is_absolute() || !source.is_file() {
+        return Err(ExportError::NotFound { path: request.path });
+    }
+    let destination_dir = PathBuf::from(&destination);
+    if !destination_dir.is_absolute() || !destination_dir.is_dir() {
+        return Err(ExportError::DestinationNotFound { path: destination });
+    }
+    request.validate(destination_dir)
 }
 
 /// Cancels the running export, if any: its ffmpeg is killed, its partial file deleted, and its

@@ -93,6 +93,77 @@ fn strings(args: &[OsString]) -> Vec<String> {
 }
 
 #[test]
+fn each_ticked_file_type_gets_its_lines_and_a_runnable_line_with_the_real_paths() {
+    for (what, plan) in plans() {
+        let commands = export_commands(&plan);
+        assert_eq!(
+            commands.iter().map(|c| c.file_type).collect::<Vec<_>>(),
+            plan.selection.settings.file_types,
+            "{what}"
+        );
+        for command in commands {
+            let file_type = command.file_type;
+            let what = format!("{what} {file_type:?}");
+            let lines = token_lines(&plan, file_type);
+            assert_eq!(
+                (&command.ffmpeg, &command.gifski),
+                (&lines.ffmpeg, &lines.gifski),
+                "{what}"
+            );
+
+            let output = PathBuf::from(r"C:\out").join(format!(
+                "it's 50% done; a|b & c (1).{}",
+                file_type.extension()
+            ));
+            let expected = runs(
+                &plan,
+                file_type,
+                Path::new(SOURCE),
+                &output,
+                Path::new(CAPTIONS_TOKEN),
+            );
+            let mut words = split(&command.runnable).unwrap();
+            assert_eq!(words.remove(0), "ffmpeg", "{what}");
+            match expected.gifski {
+                Some(gifski) => {
+                    let pipe = words.iter().position(|w| w == "|").expect("a pipe");
+                    let gifski_words = words.split_off(pipe);
+                    assert_eq!(gifski_words[..2], ["|", "gifski"], "{what}");
+                    assert_eq!(gifski_words[2..], strings(&gifski), "{what}");
+                }
+                None => assert!(!command.runnable.contains(" | "), "{what}"),
+            }
+            assert_eq!(words, strings(&expected.ffmpeg), "{what}");
+            assert_eq!(
+                command.runnable.contains("-i {captions}"),
+                plan.captions.is_some(),
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_command_crosses_ipc_in_camel_case_with_gifski_only_for_a_gifski_gif() {
+    let plan = plan(json!({ "settings": { "gifEncoder": "gifski" } }));
+    let commands = serde_json::to_value(export_commands(&plan)).unwrap();
+    let keys = |i: usize| {
+        let mut keys: Vec<&str> = commands[i]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        keys
+    };
+    assert_eq!(commands[0]["fileType"], "gif");
+    assert_eq!(keys(0), ["ffmpeg", "fileType", "gifski", "runnable"]);
+    assert_eq!(commands[2]["fileType"], "mp4");
+    assert_eq!(keys(2), ["ffmpeg", "fileType", "runnable"]);
+}
+
+#[test]
 fn the_token_lines_split_back_into_the_builders_arguments() {
     for (what, plan) in plans() {
         for &file_type in &plan.selection.settings.file_types {

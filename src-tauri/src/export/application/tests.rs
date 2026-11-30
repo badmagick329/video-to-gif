@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::*;
-use crate::export::domain::args::single_pass_args;
+use crate::export::domain::args::{RUNNER_ARGS, single_pass_args};
+use crate::export::domain::command::{export_commands, split};
 use crate::export::domain::plan::ExportRequest;
 use crate::process;
 use crate::search_path::SearchPath;
@@ -1350,4 +1351,107 @@ fn a_gifski_gif_without_gifski_on_path_fails_and_the_rest_still_run() {
         }
     ));
     assert_eq!(names(destination.path()), ["clip.webp"]);
+}
+
+// The Command tab's runnable line, run as a user would run it.
+
+/// `runnable` split into ffmpeg's arguments and, after ` | gifski`, gifski's.
+fn runnable_args(runnable: &str) -> (Vec<String>, Option<Vec<String>>) {
+    let mut words = split(runnable).unwrap();
+    assert_eq!(words.remove(0), "ffmpeg", "{runnable}");
+    let Some(pipe) = words.iter().position(|w| w == "|") else {
+        return (words, None);
+    };
+    let mut gifski = words.split_off(pipe);
+    assert_eq!(gifski.drain(..2).collect::<Vec<_>>(), ["|", "gifski"]);
+    (words, Some(gifski))
+}
+
+/// [`clip`] in a folder whose name holds a space, so the runnable line has to quote the source.
+fn spaced_clip(dir: &Path) -> Source {
+    let dir = dir.join("my clips");
+    fs::create_dir(&dir).unwrap();
+    clip(&dir)
+}
+
+#[test]
+fn the_runnable_command_makes_the_exports_gif_webp_and_mp4_byte_for_byte() {
+    let dir = TempDir::new().unwrap();
+    let source = spaced_clip(dir.path());
+    let patch = json!({ "keepSound": true });
+    // The runnable line writes to `<destination>\<name>`, so it gets a folder of its own.
+    let destination = TempDir::new().unwrap();
+    let plan = request(&source, patch.clone())
+        .validate(destination.path().to_owned())
+        .unwrap();
+    let run = export_request(&source, patch);
+
+    let commands = export_commands(&plan);
+    assert_eq!(commands.len(), 3);
+    for command in commands {
+        let file_type = command.file_type;
+        let (args, gifski) = runnable_args(&command.runnable);
+        assert_eq!(gifski, None);
+        let output = process::command(&ffmpeg())
+            .args(RUNNER_ARGS)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{file_type:?}: {output:?}");
+        let made = destination
+            .path()
+            .join(format!("clip.{}", file_type.extension()));
+        assert!(
+            fs::read(&made).unwrap() == fs::read(run.file(file_type)).unwrap(),
+            "{file_type:?} from the runnable line differs from the export's"
+        );
+    }
+}
+
+#[test]
+fn the_runnable_command_pipes_ffmpeg_into_gifski_for_the_exports_gif() {
+    let gifski = gifski().expect("gifski must be on PATH for this test");
+    let dir = TempDir::new().unwrap();
+    let source = spaced_clip(dir.path());
+    let patch = gifski_patch(json!({ "plays": 3 }));
+    let destination = TempDir::new().unwrap();
+    let plan = request(&source, patch.clone())
+        .validate(destination.path().to_owned())
+        .unwrap();
+    let run = export_request(&source, patch);
+
+    let [command] = &export_commands(&plan)[..] else {
+        panic!("one GIF command");
+    };
+    let (ffmpeg_args, Some(gifski_args)) = runnable_args(&command.runnable) else {
+        panic!("a gifski half: {}", command.runnable);
+    };
+    let mut ffmpeg_run = process::command(&ffmpeg())
+        .args(RUNNER_ARGS)
+        .args(ffmpeg_args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let frames = ffmpeg_run.stdout.take().unwrap();
+    let gifski_run = process::command(gifski)
+        .args(gifski_args)
+        .stdin(frames)
+        .output()
+        .unwrap();
+    let ffmpeg_run = ffmpeg_run.wait_with_output().unwrap();
+    assert!(ffmpeg_run.status.success(), "{ffmpeg_run:?}");
+    assert!(gifski_run.status.success(), "{gifski_run:?}");
+
+    // gifski's bytes may differ run to run; what the GIF holds may not.
+    let made = destination.path().join("clip.gif");
+    let exported = run.file(Gif);
+    assert_eq!(frame_count(&made), frame_count(&exported));
+    let (made_probe, exported_probe) = (probe(&made), probe(&exported));
+    assert_eq!(
+        (made_probe.width, made_probe.height),
+        (exported_probe.width, exported_probe.height)
+    );
+    assert_eq!(gif_loop(&made), Some(2));
+    assert_eq!(gif_loop(&made), gif_loop(&exported));
 }

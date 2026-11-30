@@ -35,6 +35,7 @@ pub fn run() {
             preview::presentation::make_thumbnails,
             export::presentation::run_export,
             export::presentation::cancel_export,
+            export::presentation::export_command,
             export::presentation::estimate_export_memory,
             export::presentation::estimate_output_size,
             export::presentation::cancel_size_estimate,

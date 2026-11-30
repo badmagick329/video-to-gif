@@ -142,6 +142,18 @@ impl ExportRequest {
     }
 }
 
+impl ExportPlan {
+    /// The name `file_type`'s output is saved under, before any number a taken name gets. The
+    /// export and the Command tab's runnable line both name outputs here.
+    pub fn output_name(&self, file_type: FileType) -> String {
+        let source_name = self
+            .source
+            .file_name()
+            .map_or_else(|| "output".into(), |name| name.to_string_lossy());
+        output_name(&source_name, file_type)
+    }
+}
+
 impl MemoryRequest {
     pub fn validate(self) -> Result<Selection, ExportError> {
         Selection::validate(self.info, self.trim, self.crop, self.settings)

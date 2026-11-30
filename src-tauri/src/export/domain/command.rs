@@ -3,8 +3,8 @@
 //!
 //! The lines come from the export's own builder ([`SinglePass::from_plan`], [`single_pass_args`],
 //! [`gifski_args`]) given paths named after tokens, so what the tab shows cannot drift from what
-//! an export runs. They leave out what changes no output byte: [`crate::export::domain::args::RUNNER_ARGS`]
-//! and progress reporting.
+//! an export runs. They leave out what changes no output byte:
+//! [`crate::export::domain::args::RUNNER_ARGS`] and progress reporting.
 //!
 //! One quoting style serves display, Copy and parsing a user's edits: the Windows
 //! `CommandLineToArgvW` rules, which ffmpeg reads its own command line with and
@@ -13,6 +13,8 @@
 
 use std::ffi::OsString;
 use std::path::Path;
+
+use serde::Serialize;
 
 use crate::export::domain::args::{SinglePass, gifski_args, single_pass_args};
 use crate::export::domain::plan::ExportPlan;
@@ -81,6 +83,59 @@ pub fn token_lines(plan: &ExportPlan, file_type: FileType) -> TokenLines {
         ffmpeg: render(&runs.ffmpeg),
         gifski: runs.gifski.as_deref().map(render),
     }
+}
+
+/// ffmpeg and gifski as found on PATH: the runnable line names the programs the way a user types
+/// them, not the paths the app resolved.
+const FFMPEG: &str = "ffmpeg";
+const GIFSKI: &str = "gifski";
+
+/// One ticked file type's command, as `export_command` returns it over IPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportCommand {
+    pub file_type: FileType,
+    /// ffmpeg's [`TokenLines`] line.
+    pub ffmpeg: String,
+    /// gifski's [`TokenLines`] line, for a gifski GIF only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gifski: Option<String>,
+    /// The whole line to paste into a shell: `ffmpeg <args>`, or `ffmpeg <args> | gifski <args>`
+    /// for a gifski GIF, naming the real source and `<destination>\<output name>`. The caption
+    /// PNG stays [`CAPTIONS_TOKEN`], since it exists only while an export runs.
+    pub runnable: String,
+}
+
+/// Each ticked file type's command, in run order.
+pub fn export_commands(plan: &ExportPlan) -> Vec<ExportCommand> {
+    plan.selection
+        .settings
+        .file_types
+        .iter()
+        .map(|&file_type| {
+            let TokenLines { ffmpeg, gifski } = token_lines(plan, file_type);
+            // Rendered from the arguments rather than by swapping paths into the token line, so
+            // the real paths get their own quoting.
+            let output = plan.destination.join(plan.output_name(file_type));
+            let runs = runs(
+                plan,
+                file_type,
+                &plan.source,
+                &output,
+                Path::new(CAPTIONS_TOKEN),
+            );
+            let mut runnable = format!("{FFMPEG} {}", render(&runs.ffmpeg));
+            if let Some(gifski) = &runs.gifski {
+                runnable.push_str(&format!(" | {GIFSKI} {}", render(gifski)));
+            }
+            ExportCommand {
+                file_type,
+                ffmpeg,
+                gifski,
+                runnable,
+            }
+        })
+        .collect()
 }
 
 /// `args` as one line that [`split`] turns back into exactly `args`, and that runs unchanged when
