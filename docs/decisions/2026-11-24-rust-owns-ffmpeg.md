@@ -1,6 +1,6 @@
 # Rust owns ffmpeg
 
-Status: Accepted (2026-11-24).
+Status: Superseded (2026-11-30) by [the export command is editable; the programs are not](2026-11-30-editable-export-command.md). Rust still builds and runs every command; the frontend may now also send a file type's edited arguments.
 
 ## Context
 
