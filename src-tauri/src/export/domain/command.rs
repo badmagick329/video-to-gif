@@ -249,6 +249,41 @@ impl CustomCommand {
             gifski: gifski_args,
         })
     }
+
+    /// The arguments with `input`, `output` and `captions` in place of the tokens: ffmpeg's, and
+    /// gifski's for a gifski GIF.
+    pub fn runs(&self, input: &Path, output: &Path, captions: Option<&Path>) -> Runs {
+        let resolve = |args: &[Arg]| -> Vec<OsString> {
+            args.iter()
+                .map(|arg| match arg {
+                    Arg::Text(text) => OsString::from(text),
+                    Arg::Token(Token::Input) => input.into(),
+                    Arg::Token(Token::Output) => output.into(),
+                    Arg::Token(Token::Captions) => captions
+                        .expect("checked: {captions} only in a request with captions")
+                        .into(),
+                })
+                .collect()
+        };
+        Runs {
+            ffmpeg: resolve(&self.ffmpeg),
+            gifski: self.gifski.as_deref().map(resolve),
+        }
+    }
+
+    /// Where ffmpeg's output argument sits in its arguments: `{output}`, or for a gifski GIF,
+    /// whose ffmpeg writes the frames to stdout, its last argument (normally `-`). Output options
+    /// apply to the output that follows them, so the app's frame-time reporting goes right here.
+    pub fn ffmpeg_output_index(&self) -> usize {
+        if self.gifski.is_some() {
+            self.ffmpeg.len() - 1
+        } else {
+            self.ffmpeg
+                .iter()
+                .position(|arg| *arg == Arg::Token(Token::Output))
+                .expect("checked: {output} is in the ffmpeg line")
+        }
+    }
 }
 
 /// One line of an edit, for `program`, split into arguments with the tokens recognised.

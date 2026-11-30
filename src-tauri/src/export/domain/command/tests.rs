@@ -308,6 +308,81 @@ fn splitting_follows_the_windows_rules() {
 }
 
 #[test]
+fn an_edit_runs_with_the_apps_paths_and_reports_frame_times_just_before_its_output() {
+    use crate::export::domain::args::{RUNNER_ARGS, custom_job_args};
+    let with_runner = |rest: &[&str]| -> Vec<String> {
+        RUNNER_ARGS
+            .iter()
+            .chain(rest)
+            .map(|arg| (*arg).to_owned())
+            .collect()
+    };
+    let source = Path::new(r"C:\My Videos\a b.mp4");
+    let partial = Path::new(r"C:\out\a b.part-1-1.mp4");
+
+    // A second output after the file's: the reporting belongs to the file's, so it goes before
+    // `{output}`, not at the end.
+    let edit = CommandEdit {
+        ffmpeg: "-i {input} -c:v libx264 -crf 17 {output} -f null -".to_owned(),
+        gifski: None,
+    };
+    let custom = CustomCommand::check(&edit, false, false).unwrap();
+    let runs = custom.runs(source, partial, None);
+    assert_eq!(runs.gifski, None);
+    let args = custom_job_args(runs.ffmpeg, custom.ffmpeg_output_index(), false);
+    assert_eq!(
+        strings(&args),
+        with_runner(&[
+            "-i",
+            r"C:\My Videos\a b.mp4",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "17",
+            "-stats_enc_pre:v:0",
+            "pipe:1",
+            "-stats_enc_pre_fmt:v:0",
+            "encoded={t}",
+            r"C:\out\a b.part-1-1.mp4",
+            "-f",
+            "null",
+            "-",
+        ])
+    );
+
+    // A gifski GIF: ffmpeg's frames leave by stdout, so its times go to stderr, before its last
+    // argument; gifski writes the partial file.
+    let edit = CommandEdit {
+        ffmpeg: "-i {input} -i {captions} -f yuv4mpegpipe -".to_owned(),
+        gifski: Some("--quality 50 -o {output} -".to_owned()),
+    };
+    let custom = CustomCommand::check(&edit, true, true).unwrap();
+    let gif = Path::new(r"C:\out\a b.part-1-1.gif");
+    let runs = custom.runs(source, gif, Some(Path::new(r"C:\t\captions-1.png")));
+    assert_eq!(
+        strings(runs.gifski.as_deref().unwrap()),
+        ["--quality", "50", "-o", r"C:\out\a b.part-1-1.gif", "-"]
+    );
+    let args = custom_job_args(runs.ffmpeg, custom.ffmpeg_output_index(), true);
+    assert_eq!(
+        strings(&args),
+        with_runner(&[
+            "-i",
+            r"C:\My Videos\a b.mp4",
+            "-i",
+            r"C:\t\captions-1.png",
+            "-f",
+            "yuv4mpegpipe",
+            "-stats_enc_pre:v:0",
+            "pipe:2",
+            "-stats_enc_pre_fmt:v:0",
+            "encoded={t}",
+            "-",
+        ])
+    );
+}
+
+#[test]
 fn a_line_no_argument_list_can_mean_is_refused() {
     // Windows would run an unclosed quote to the end of the line; in an edit it is a typo.
     assert_eq!(super::split(r#"a "b c"#), Err(SplitError::UnclosedQuote));

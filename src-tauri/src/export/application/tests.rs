@@ -12,7 +12,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::export::domain::args::{RUNNER_ARGS, single_pass_args};
-use crate::export::domain::command::{export_commands, split};
+use crate::export::domain::command::{export_commands, split, token_lines};
 use crate::export::domain::plan::ExportRequest;
 use crate::process;
 use crate::search_path::SearchPath;
@@ -1455,4 +1455,326 @@ fn the_runnable_command_pipes_ffmpeg_into_gifski_for_the_exports_gif() {
     );
     assert_eq!(gif_loop(&made), Some(2));
     assert_eq!(gif_loop(&made), gif_loop(&exported));
+}
+// Edited commands, run as the Command tab would send them.
+
+/// `patch` with `file_type`'s command edited: its token lines as the Command tab shows them, each
+/// with `from` swapped for `to` (`gifski` for the gifski line).
+fn edited_patch(
+    source: &Source,
+    patch: Value,
+    file_type: FileType,
+    ffmpeg: (&str, &str),
+    gifski: Option<(&str, &str)>,
+) -> Value {
+    let plan = request(source, patch.clone())
+        .validate(std::env::temp_dir())
+        .unwrap();
+    let lines = token_lines(&plan, file_type);
+    let swap = |line: &str, (from, to): (&str, &str)| {
+        assert!(line.contains(from), "{from:?} is not in {line}");
+        line.replacen(from, to, 1)
+    };
+    let mut edit = json!({ "ffmpeg": swap(&lines.ffmpeg, ffmpeg) });
+    if let Some(line) = &lines.gifski {
+        edit["gifski"] = json!(gifski.map_or_else(|| line.clone(), |change| swap(line, change)));
+    }
+    let mut commands = serde_json::Map::new();
+    commands.insert(file_type.extension().to_owned(), edit);
+    let mut patch = patch;
+    merge(&mut patch, json!({ "commands": commands }));
+    patch
+}
+
+/// `file_type`'s progress in `run`, in the order reported.
+fn progress_of(run: &Run, file_type: FileType) -> Vec<f64> {
+    run.progress
+        .iter()
+        .filter(|p| p.file_type == file_type)
+        .map(|p| p.progress)
+        .collect()
+}
+
+#[test]
+fn an_edited_mp4_runs_its_own_x264_settings_under_its_normal_name() {
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let types = json!({ "settings": { "fileTypes": ["gif", "mp4"] } });
+    let patch = edited_patch(
+        &source,
+        types,
+        Mp4,
+        ("-preset medium -crf 20", "-crf 17 -preset slow"),
+        None,
+    );
+    let run = export_request(&source, patch);
+
+    assert_eq!(names(run.destination.path()), ["clip.gif", "clip.mp4"]);
+    let mp4 = run.file(Mp4);
+    // x264 writes its settings into the stream as text.
+    let bytes = fs::read(&mp4).unwrap();
+    let has = |text: &str| bytes.windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(has("crf=17.0"), "the edit's CRF reached x264");
+    assert!(!has("crf=20.0"));
+    let probed = probe(&mp4);
+    assert_eq!((probed.width, probed.height), (80, 60));
+    // Progress is the encoded seconds over the output's: it rises, never back, and ends at 1.
+    let progress = progress_of(&run, Mp4);
+    assert_eq!(progress.first(), Some(&0.0));
+    assert_eq!(progress.last(), Some(&1.0));
+    assert!(progress.is_sorted(), "{progress:?}");
+    assert!(
+        progress.iter().filter(|&&p| p > 0.0 && p < 1.0).count() >= 3,
+        "{progress:?}"
+    );
+    // The unedited GIF is the app's own.
+    assert_eq!(gif_loop(&run.file(Gif)), Some(0));
+}
+
+#[test]
+fn edited_ffmpeg_and_gifski_gifs_export_with_their_edits() {
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let ffmpeg_gif = edited_patch(
+        &source,
+        json!({ "settings": { "fileTypes": ["gif"] } }),
+        Gif,
+        ("-loop 0", "-loop 2"),
+        None,
+    );
+    let run = export_request(&source, ffmpeg_gif);
+    assert_eq!(names(run.destination.path()), ["clip.gif"]);
+    assert_eq!(gif_loop(&run.file(Gif)), Some(2), "the edited loop count");
+
+    let gifski_gif = gifski_patch(json!({ "width": 160 }));
+    let default = export_request(&source, gifski_gif.clone());
+    let edited = edited_patch(
+        &source,
+        gifski_gif,
+        Gif,
+        ("-f yuv4mpegpipe", "-f yuv4mpegpipe"),
+        Some(("--quality 90", "--quality 50")),
+    );
+    let run = export_request(&source, edited);
+    assert_eq!(names(run.destination.path()), ["clip.gif"]);
+    let (edited, default) = (run.file(Gif), default.file(Gif));
+    assert_eq!(frame_count(&edited), frame_count(&default));
+    let size = |file: &Path| fs::metadata(file).unwrap().len();
+    assert!(
+        size(&edited) < size(&default),
+        "quality 50 ({} bytes) is smaller than 90 ({} bytes)",
+        size(&edited),
+        size(&default)
+    );
+    let progress = progress_of(&run, Gif);
+    assert_eq!(progress.last(), Some(&1.0));
+    assert!(progress.is_sorted(), "{progress:?}");
+    assert!(progress.iter().any(|&p| p > 0.0 && p < 1.0), "{progress:?}");
+}
+
+#[test]
+fn an_edit_with_an_unknown_option_fails_that_file_type_and_the_rest_still_run() {
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let patch = edited_patch(
+        &source,
+        json!({}),
+        Webp,
+        ("-c:v libwebp_anim", "-no_such_option 1 -c:v libwebp_anim"),
+        None,
+    );
+    let run = export_request(&source, patch);
+    match &run.outputs[1] {
+        ExportOutput::Failed { file_type, reason } => {
+            assert_eq!(*file_type, Webp);
+            assert!(
+                reason.contains("no_such_option"),
+                "ffmpeg's error tail: {reason}"
+            );
+        }
+        other => panic!("expected the WebP to fail, got {other:?}"),
+    }
+    assert_eq!(names(run.destination.path()), ["clip.gif", "clip.mp4"]);
+}
+
+#[test]
+fn an_edited_output_without_video_still_runs_and_its_progress_ends_at_1() {
+    // The frame-time options name `v:0`, which an audio-only output does not have; ffmpeg must
+    // run the edit as written regardless.
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let patch = json!({
+        "settings": { "fileTypes": ["mp4"] },
+        "commands": { "mp4": { "ffmpeg": "-i {input} -vn -c:a aac {output}" } }
+    });
+    let run = export_request(&source, patch);
+    let mp4 = run.file(Mp4);
+    assert_eq!(names(run.destination.path()), ["clip.mp4"]);
+    let streams = process::command(&ffprobe())
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&mp4)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(streams.stdout).unwrap().trim(), "audio");
+    assert_eq!(progress_of(&run, Mp4), [0.0, 1.0]);
+
+    // Nor does mapping only the sound.
+    let audio_map = json!({
+        "settings": { "fileTypes": ["mp4"] },
+        "commands": { "mp4": { "ffmpeg": "-i {input} -map 0:a -c:a aac {output}" } }
+    });
+    assert!(matches!(
+        export_request(&source, audio_map).outputs[..],
+        [ExportOutput::Done { .. }]
+    ));
+}
+
+#[test]
+fn a_refused_edit_starts_nothing() {
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let destination = TempDir::new().unwrap();
+    // `run` takes only a validated plan, so a refused request never reaches a process.
+    let refused = request(
+        &source,
+        json!({ "commands": { "mp4": { "ffmpeg": "-i {input}.mp4 {output}" } } }),
+    )
+    .validate(destination.path().to_owned());
+    assert!(
+        matches!(&refused, Err(ExportError::InvalidRequest { reason }) if reason.contains("whole argument")),
+        "{refused:?}"
+    );
+    assert!(names(destination.path()).is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn cancelling_an_edited_command_leaves_no_file_and_no_process() {
+    let dir = TempDir::new().unwrap();
+    let path = generate(
+        dir.path(),
+        "long.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=30:duration=20",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+    );
+    let source = Source {
+        path,
+        info: info(320, 240, 20.0, 30.0, None),
+    };
+    let patch = edited_patch(
+        &source,
+        json!({ "settings": { "width": "original", "fps": 30, "fileTypes": ["webp", "mp4"] } }),
+        Mp4,
+        ("-preset medium", "-preset veryslow"),
+        None,
+    );
+    let destination = TempDir::new().unwrap();
+    let work = TempDir::new().unwrap();
+    let plan = request(&source, patch)
+        .validate(destination.path().to_owned())
+        .unwrap();
+    let control = ExportControl::default();
+    let mut progress = Vec::new();
+
+    let (outputs, pids) = thread::scope(|scope| {
+        // Cancel once the edited MP4 has started writing its partial file.
+        let watcher = scope.spawn(|| {
+            loop {
+                let job = lock(&control.state).job.clone();
+                let part = names(destination.path())
+                    .into_iter()
+                    .find(|name| name.contains(".part-") && name.ends_with(".mp4"));
+                if let (Some(job), Some(_)) = (job, part) {
+                    let pids = job.pids();
+                    control.cancel(false);
+                    return pids;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let env = Environment {
+            ffmpeg: &ffmpeg(),
+            gifski: gifski(),
+            work_dir: work.path(),
+            available_memory: None,
+        };
+        let outputs = run(&plan, env, &control, |p| progress.push(p), |_| {}).unwrap();
+        (outputs, watcher.join().unwrap())
+    });
+
+    assert!(matches!(
+        outputs[0],
+        ExportOutput::Done {
+            file_type: Webp,
+            ..
+        }
+    ));
+    assert_eq!(outputs[1], ExportOutput::Cancelled { file_type: Mp4 });
+    for pid in pids {
+        assert!(!alive(pid), "process {pid} outlived the cancel");
+    }
+    assert_eq!(
+        names(destination.path()),
+        ["long.webp"],
+        "partial file left behind"
+    );
+    assert!(
+        progress
+            .iter()
+            .filter(|p| p.file_type == Mp4)
+            .all(|p| p.progress < 1.0)
+    );
+}
+
+#[test]
+fn the_frame_memory_guard_skips_an_edited_file_type() {
+    let dir = TempDir::new().unwrap();
+    let source = clip(dir.path());
+    let destination = TempDir::new().unwrap();
+    let work = TempDir::new().unwrap();
+    // A reversed GIF alone holds two copies of every frame; edited, the guard leaves it out.
+    let patch = edited_patch(
+        &source,
+        json!({ "settings": { "direction": "reverse", "fileTypes": ["gif"] } }),
+        Gif,
+        ("-loop 0", "-loop 0"),
+        None,
+    );
+    let plan = request(&source, patch)
+        .validate(destination.path().to_owned())
+        .unwrap();
+    let outputs = run(
+        &plan,
+        Environment {
+            ffmpeg: &ffmpeg(),
+            gifski: gifski(),
+            work_dir: work.path(),
+            available_memory: Some(1),
+        },
+        &ExportControl::default(),
+        |_| {},
+        |_| {},
+    )
+    .unwrap();
+    assert!(
+        matches!(&outputs[..], [ExportOutput::Done { .. }]),
+        "{outputs:?}"
+    );
 }

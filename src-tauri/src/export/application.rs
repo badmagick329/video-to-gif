@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::export::domain::args::{SinglePass, gifski_args, job_args};
+use crate::export::domain::args::{SinglePass, custom_job_args, gifski_args, job_args};
+use crate::export::domain::command::Runs;
 use crate::export::domain::memory::MemoryEstimate;
 use crate::export::domain::outcome::{ExportError, ExportOutput, ExportProgress};
 use crate::export::domain::plan::ExportPlan;
@@ -185,7 +186,8 @@ pub fn run(
     mut on_progress: impl FnMut(ExportProgress),
     mut on_output: impl FnMut(&ExportOutput),
 ) -> Result<Vec<ExportOutput>, ExportError> {
-    let estimate = MemoryEstimate::new(&plan.selection, env.available_memory);
+    // File types running an edited command are left out: what they hold is the user's to judge.
+    let estimate = MemoryEstimate::new(&plan.guarded_selection(), env.available_memory);
     // The guard warns rather than blocks: the UI shows the warning and Convert anyway sends the
     // acceptance. A request without it is refused, so no caller pages the machine by accident.
     if !estimate.fits && !plan.accept_paging {
@@ -225,7 +227,8 @@ pub fn run(
 }
 
 /// One file type: run ffmpeg (piping a gifski GIF's frames to gifski) into a temporary file, then
-/// publish or delete it.
+/// publish or delete it. A file type with an edited command runs its arguments in place of the
+/// app's, into the same temporary file, so naming, publishing, cancel and failure are unchanged.
 fn make_output(
     plan: &ExportPlan,
     env: Environment<'_>,
@@ -236,18 +239,36 @@ fn make_output(
     on_progress: &mut impl FnMut(ExportProgress),
 ) -> ExportOutput {
     let temp = outputs::temp_path(&plan.destination, name);
-    let args = job_args(&SinglePass::from_plan(plan, file_type, &temp, captions));
     let settings = &plan.selection.settings;
-    let started = if settings.piped_to_gifski(file_type) {
-        match env.gifski {
-            Some(gifski) => {
-                let gifski_args = gifski_args(settings, plan.selection.size.width, &temp);
-                Job::start_piped(env.ffmpeg, &args, gifski, &gifski_args, Priority::Normal)
-            }
-            None => Err("gifski was not found on PATH".to_owned()),
+    let piped = settings.piped_to_gifski(file_type);
+    let (runs, meter) = match plan.commands.get(&file_type) {
+        Some(custom) => {
+            let runs = custom.runs(&plan.source, &temp, captions);
+            let ffmpeg = custom_job_args(runs.ffmpeg, custom.ffmpeg_output_index(), piped);
+            let runs = Runs {
+                ffmpeg,
+                gifski: runs.gifski,
+            };
+            (runs, ProgressMeter::custom(&plan.selection))
         }
-    } else {
-        Job::start(env.ffmpeg, &args)
+        None => {
+            let runs = Runs {
+                ffmpeg: job_args(&SinglePass::from_plan(plan, file_type, &temp, captions)),
+                gifski: piped.then(|| gifski_args(settings, plan.selection.size.width, &temp)),
+            };
+            (runs, ProgressMeter::new(&plan.selection, file_type))
+        }
+    };
+    let started = match (&runs.gifski, env.gifski) {
+        (Some(gifski_args), Some(gifski)) => Job::start_piped(
+            env.ffmpeg,
+            &runs.ffmpeg,
+            gifski,
+            gifski_args,
+            Priority::Normal,
+        ),
+        (Some(_), None) => Err("gifski was not found on PATH".to_owned()),
+        (None, _) => Job::start(env.ffmpeg, &runs.ffmpeg),
     };
     let (job, output) = match started {
         Ok(started) => started,
@@ -262,7 +283,6 @@ fn make_output(
         })
     };
     report(0.0);
-    let meter = ProgressMeter::new(&plan.selection, file_type);
     let end = job.finish(output, meter, &mut report);
     control.detach();
 

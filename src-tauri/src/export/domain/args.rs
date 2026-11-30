@@ -89,6 +89,28 @@ pub fn job_args(pass: &SinglePass<'_>) -> Vec<OsString> {
     args
 }
 
+/// What the app runs for an edited command: [`RUNNER_ARGS`], then the user's ffmpeg `args` with an
+/// `encoded=<seconds>` line per frame inserted just before the output argument at
+/// `output_index`, written to stdout, or to stderr when stdout carries a gifski GIF's frames
+/// (`piped_to_gifski`). No tap: the app cannot know which filter of the user's holds frames.
+///
+/// The reporting options name `v:0`. On an output with no video stream (`-vn`, an audio-only
+/// `-map`) ffmpeg 9.0.1 applies them to nothing and runs the command as written, so a valid edit
+/// never fails for them; its progress then jumps to 1 when the file is saved.
+pub fn custom_job_args(
+    args: Vec<OsString>,
+    output_index: usize,
+    piped_to_gifski: bool,
+) -> Vec<OsString> {
+    let mut job: Vec<OsString> = RUNNER_ARGS.map(OsString::from).into();
+    let mut args = args;
+    let output = args.split_off(output_index);
+    job.extend(args);
+    job.extend(frame_times(pipe_for(piped_to_gifski), "v:0", ENCODED));
+    job.extend(output);
+    job
+}
+
 /// A size estimate's run: what [`job_args`] runs, so the sample carries every setting, writing
 /// an `encoded=` line per frame (the frames the sample holds) but no tap, which only paces a
 /// progress bar.
@@ -405,11 +427,11 @@ fn frame_times(pipe: &str, stream: &str, key: &str) -> [OsString; 4] {
 /// Where a run's frame times go: stdout, or stderr when stdout carries a gifski GIF's frames. With
 /// `-loglevel error` stderr otherwise holds only ffmpeg's errors, which the job tells apart.
 fn report_pipe(pass: &SinglePass<'_>) -> &'static str {
-    if pass.settings.piped_to_gifski(pass.file_type) {
-        "pipe:2"
-    } else {
-        "pipe:1"
-    }
+    pipe_for(pass.settings.piped_to_gifski(pass.file_type))
+}
+
+fn pipe_for(piped_to_gifski: bool) -> &'static str {
+    if piped_to_gifski { "pipe:2" } else { "pipe:1" }
 }
 
 /// The encoder's output: the pass's file, or stdout for gifski to read.

@@ -176,12 +176,17 @@ impl Job {
             // gifski that dies makes ffmpeg fail on the broken pipe a moment later) and the rest
             // are stopped rather than left to finish an output that is lost anyway.
             let waiter = scope.spawn(|| self.wait_all());
-            for line in BufReader::new(output.reports).lines() {
+            // Read as bytes to the end, whatever they hold: an edited command may also write
+            // something else to this pipe, and a reader that stopped at bytes that are not UTF-8
+            // would leave the process blocked on a full pipe.
+            for line in BufReader::new(output.reports).split(b'\n') {
                 let Ok(line) = line else { break };
-                if is_report(&line) {
-                    on_line(&line);
+                let line = String::from_utf8_lossy(&line);
+                let line = line.trim_end_matches('\r');
+                if is_report(line) {
+                    on_line(line);
                 } else if output.reports_hold_errors {
-                    shared_errors.push_str(&line);
+                    shared_errors.push_str(line);
                     shared_errors.push('\n');
                 }
             }

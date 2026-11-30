@@ -69,6 +69,19 @@ impl ProgressMeter {
         }
     }
 
+    /// The meter for an edited command: the encoded seconds over the plan's output seconds,
+    /// clamped to 0..1 and never backward. Best effort, since the user's arguments may change the
+    /// length or hold frames back, and no tap is added to their command.
+    pub fn custom(selection: &Selection) -> Self {
+        Self {
+            tap: None,
+            output_seconds: selection.output_seconds,
+            tapped: 0.0,
+            encoded: 0.0,
+            reported: 0.0,
+        }
+    }
+
     /// Reads one line of ffmpeg's stdout. Returns the run's progress when it has risen enough to
     /// be worth reporting; other lines, and values ffmpeg could not time (`N/A`), give `None`.
     pub fn read_line(&mut self, line: &str) -> Option<f64> {
@@ -196,6 +209,19 @@ mod tests {
         assert_eq!(
             read(&mut reverse, &["tapped=10", "encoded=5"]),
             [Some(0.2), Some(0.6)]
+        );
+    }
+
+    #[test]
+    fn an_edited_command_follows_its_encoders_frame_times_alone() {
+        // A GIF would weigh in its tap; an edited command has none, so its lines are ignored.
+        let mut meter = ProgressMeter::custom(&selection(1.0, "reverse"));
+        assert_eq!(
+            read(
+                &mut meter,
+                &["tapped=10", "encoded=5", "encoded=3", "encoded=25"]
+            ),
+            [None, Some(0.5), None, Some(1.0)]
         );
     }
 
