@@ -3,8 +3,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 
-import VideoTrimmer, { type TrimmerSource } from '../VideoTrimmer';
-import { ClipTrim } from '../lib/types';
+import SourceColumn, { type PlayerSource } from '../SourceColumn';
+import { Selection } from '../lib/types';
 import { rulerTicks } from '../lib/timeline';
 import { backend, invoked, resetTauri } from './tauri';
 
@@ -15,7 +15,7 @@ const rate = 30;
 const frame = 1 / rate;
 
 /** A 40-minute recording at 30 fps. */
-const source: TrimmerSource = {
+const source: PlayerSource = {
   path: 'C:/videos/stream.mp4',
   src: 'asset://stream.mp4',
   duration: 2400,
@@ -49,10 +49,10 @@ afterEach(() => {
 });
 
 function Harness() {
-  const [trim, setTrim] = useState<ClipTrim | undefined>();
+  const [trim, setTrim] = useState<Selection | undefined>();
   return (
     <>
-      <VideoTrimmer
+      <SourceColumn
         source={source}
         trim={trim}
         onCropChange={vi.fn()}
@@ -80,7 +80,7 @@ const player = () => document.querySelector('video')!;
  */
 const width = 1000;
 const timeline = () => {
-  const element = screen.getByRole('group', { name: 'Trim timeline' });
+  const element = screen.getByRole('group', { name: 'Timeline track' });
   vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
     left: 0,
     width,
@@ -185,7 +185,7 @@ test('Ctrl+wheel zooms at the playhead and the wheel scrolls a zoomed timeline',
   fireEvent.wheel(surface, { deltaX: -200, deltaY: 10 });
   expect(playheadAt()).toBeCloseTo(35);
 
-  // Zooming back out with the slider fits the whole clip.
+  // Zooming back out with the slider fits the whole source.
   fireEvent.change(zoom(), { target: { value: '0' } });
   expect(playheadAt()).toBeCloseTo(25);
 });

@@ -115,7 +115,7 @@ fn now_ms() -> u64 {
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
-/// Closes the source at `path` when it is the open source, as the editor removes its clip: stops a
+/// Closes the source at `path` when it is the open source, as the editor closes it: stops a
 /// running proxy build and deletes its proxy and thumbnails. Any other path is left alone, since
 /// a newer open has already replaced it. The webview keeps read access to the file until exit,
 /// because Tauri's asset scope cannot shrink.

@@ -140,7 +140,7 @@ function previewFailure(error: unknown, path: string): OpenFailure {
  * `probe_source`, then `open_source`, which admits the path and adds it to Recent. A drop with a
  * source open replaces it.
  *
- * `onOpen` runs as each new source starts opening, so the editor can reset per-clip state.
+ * `onOpen` runs as each new source starts opening, so the editor can reset per-source state.
  */
 export function useSource(onOpen: () => void) {
   const [state, setState] = useState<SourceState>({ stage: 'empty' });

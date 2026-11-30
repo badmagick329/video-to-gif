@@ -50,7 +50,7 @@ async function wait(ms: number) {
 const showTab = (name: 'Output' | 'Exports' | 'Command') =>
   fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
 
-/** Opens a 1280 × 720 clip in the editor, answering export_command as Rust would. */
+/** Opens a 1280 × 720 source in the editor, answering export_command as Rust would. */
 function openEditor({ gifskiFound = false } = {}) {
   const view = renderSourceEditor({ info: sourceInfo({ duration: 10 }), gifskiFound });
   tauri.commands.export_command = async (args) => commandsFor(args as CommandArgs);
@@ -249,7 +249,7 @@ test('a request Rust refuses shows why, worded as Export words it', async () => 
 
 test('with no video open the tab says what it will show', () => {
   render(
-    <Inspector results={[]} job={null} onCancel={() => {}} output={<p>Nothing open</p>} />
+    <Inspector entries={[]} run={null} onCancel={() => {}} output={<p>Nothing open</p>} />
   );
   showTab('Command');
   expect(

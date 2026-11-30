@@ -427,7 +427,7 @@ fn mp4_sound_follows_the_speed_through_atempo() {
 }
 
 #[test]
-fn the_caption_image_is_the_second_input_after_the_trimmed_clip() {
+fn the_caption_image_is_the_second_input_after_the_trimmed_source() {
     let args = command_with(
         Webp,
         |_| {},
@@ -504,7 +504,7 @@ fn a_gif_composites_captions_in_rgb_ahead_of_its_palette() {
 }
 
 #[test]
-fn sound_still_comes_from_the_clip_and_no_image_means_no_overlay() {
+fn sound_still_comes_from_the_source_and_no_image_means_no_overlay() {
     let args = command_with(
         Mp4,
         |_| {},

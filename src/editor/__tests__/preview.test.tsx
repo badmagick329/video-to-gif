@@ -12,9 +12,9 @@ import {
 } from '../lib/output-preview';
 import type { Orientation } from '../lib/output-preview';
 import {
-  clipBackend,
+  sourceBackend,
   mock2dCanvas,
-  openClip,
+  dropSource,
   renderWithListeners,
   resetTauri,
   sourceInfo,
@@ -28,7 +28,7 @@ vi.mock('@tauri-apps/plugin-dialog', async () => (await import('./tauri')).dialo
 
 const frame = { width: 1280, height: 720 };
 
-describe('preview maths', () => {
+describe('output preview maths', () => {
   test('the kept source is the crop in source pixels, or the whole frame', () => {
     expect(cropSourceRect(undefined, frame)).toEqual({
       x: 0,
@@ -77,7 +77,7 @@ describe('preview maths', () => {
   });
 });
 
-describe('rotated and flipped preview frames', () => {
+describe('rotated and flipped output preview frames', () => {
   /**
    * Where each corner of the source lands on the canvas, read off the
    * transform the frame was drawn with, as FFmpeg's transpose and flips
@@ -193,9 +193,9 @@ describe('output preview', () => {
   ] as const)(
     'draws the crop from %s and redraws when it changes',
     async (_, preview, frame) => {
-      clipBackend(sourceInfo({ width: 1280, height: 720 }), preview);
+      sourceBackend(sourceInfo({ width: 1280, height: 720 }), preview);
       await renderWithListeners(<Editor tools={toolsFound} />);
-      const video = await openClip('C:/videos/clip.mp4', frame);
+      const video = await dropSource('C:/videos/clip.mp4', frame);
       // The crop is a fraction of the frame, so a proxy's pixels give the same picture.
       const k = frame.width / 1280;
       press('1:1');
@@ -231,10 +231,10 @@ describe('output preview', () => {
     }
   );
 
-  test('a new frame redraws the preview', async () => {
-    clipBackend(sourceInfo());
+  test('a new frame redraws the output preview', async () => {
+    sourceBackend(sourceInfo());
     await renderWithListeners(<Editor tools={toolsFound} />);
-    const video = await openClip('C:/videos/clip.mp4', { width: 1280, height: 720 });
+    const video = await dropSource('C:/videos/clip.mp4', { width: 1280, height: 720 });
     drawImage.mockClear();
     await act(async () => {
       fireEvent.seeked(video);

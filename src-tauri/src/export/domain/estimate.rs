@@ -2,7 +2,7 @@
 //! that run the export's own arguments, so every setting (crop, speed, direction, captions)
 //! reaches the samples.
 //!
-//! One method per file type, measured on 2026-11-24 against full exports of four clips (VTG-10):
+//! One method per file type, measured on 2026-11-24 against full exports of four sources (VTG-10):
 //!
 //! - **GIF**: three 1 s windows in one run, joined before `palettegen` so they share a palette,
 //!   scaled by output frames over sampled frames. Median error 2.5%.

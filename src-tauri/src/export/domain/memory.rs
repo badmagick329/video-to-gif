@@ -3,7 +3,7 @@
 //! here the budget is the machine's free physical memory, read when the estimate is asked for.
 //! Native ffmpeg does not stall at a heap limit, but a run that outgrows free RAM pages the whole
 //! machine to disk for minutes, so the UI warns before such a run and `run_export` refuses it unless
-//! the user chose Convert anyway.
+//! the user chose Export anyway.
 
 use serde::Serialize;
 
@@ -39,7 +39,7 @@ pub fn held_copies(direction: Direction, file_types: &[FileType], gif_encoder: G
     }
 }
 
-/// The longest selection, in seconds, these settings may convert within `budget` bytes, or `None`
+/// The longest selection, in seconds, these settings may export within `budget` bytes, or `None`
 /// when no frames are held (Forward without a GIF).
 pub fn frame_memory_limit_seconds(
     size: Size,
@@ -79,7 +79,7 @@ fn frame_bytes(size: Size) -> u64 {
 }
 
 /// The frame-memory estimate for a selection, returned by `estimate_export_memory` so the UI can
-/// warn before Convert.
+/// warn before Export.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryEstimate {

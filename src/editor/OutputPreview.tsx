@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ClipCrop } from './lib/types';
+import { Crop } from './lib/types';
 import {
   CaptionLayer,
   Orientation,
@@ -30,7 +30,7 @@ const turned = (rect: SourceRect, sideways: boolean): SourceRect =>
 
 /**
  * Draws the cropped selection from the editor's own video on every presented
- * frame, so it loops whatever the editor plays without decoding the clip twice
+ * frame, so it loops whatever the editor plays without decoding the source twice
  * or touching FFmpeg. Frames come through `video-frames`, which keeps them on
  * the GPU where Firefox's direct video draws would not.
  */
@@ -46,7 +46,7 @@ export default function OutputPreview({
   className,
 }: {
   video: HTMLVideoElement | null;
-  crop?: ClipCrop;
+  crop?: Crop;
   /** The output's rotate and flips; upright when left out. */
   orientation?: Orientation;
   /** The output's captions, fitted to the exact output size. */

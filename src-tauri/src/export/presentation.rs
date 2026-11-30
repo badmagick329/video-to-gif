@@ -214,7 +214,7 @@ pub fn cancel_export(app: AppHandle) {
 }
 
 /// How much memory the frames of an export with these settings would hold, against the
-/// machine's free memory now, so the UI can warn before Convert. `run_export` refuses a run that
+/// machine's free memory now, so the UI can warn before Export. `run_export` refuses a run that
 /// does not fit unless the request accepts paging.
 #[tauri::command]
 pub fn estimate_export_memory(request: MemoryRequest) -> Result<MemoryEstimate, ExportError> {

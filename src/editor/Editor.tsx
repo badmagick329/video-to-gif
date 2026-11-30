@@ -11,21 +11,21 @@ import { useDestination } from './useDestination';
 import { useExport } from './useExport';
 import { useMemoryEstimate } from './useMemoryEstimate';
 import { fileName, useSource } from './useSource';
-import { useClipShortcuts } from './useClipShortcuts';
+import { useEditorShortcuts } from './useEditorShortcuts';
 import type { Tools } from '../ipc/probe';
 import {
   OutputSettings,
   carriedOverSummary,
   defaultOutputSettings,
-  forNewClip,
+  forNewSource,
   usableGifEncoder,
 } from './lib/output-settings';
-import type { ClipCrop, ClipTrim, CommandOverrides } from './lib/types';
+import type { Crop, Selection, CommandOverrides } from './lib/types';
 
 /**
  * The app's window: toolbar, the editor's main area, status bar. It fills the window and never
  * scrolls as a page; only the inspector's body scrolls. It holds the open source's trim, crop and
- * settings; the source and its preview come from `useSource`, exports and their results from
+ * settings; the source and its preview come from `useSource`, the export run and session list from
  * `useExport`, and where they are saved from `useDestination`.
  */
 export default function Editor({ tools }: { tools: Tools }) {
@@ -35,21 +35,21 @@ export default function Editor({ tools }: { tools: Tools }) {
   const gifskiFound = tools.gifski.status === 'found';
   // The encoder choice carries over between videos; without gifski a GIF falls back to FFmpeg.
   const settings = usableGifEncoder(chosen, gifskiFound);
-  const [edit, setEdit] = useState<{ trim?: ClipTrim; crop?: ClipCrop }>({});
+  const [edit, setEdit] = useState<{ trim?: Selection; crop?: Crop }>({});
   // Held here, not in the Command tab, so they outlast a switch of inspector tab and reach the
   // memory estimate, which is asked from here.
   const [overrides, setOverrides] = useState<CommandOverrides>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // A new clip starts with no trim or crop, upright, forward and uncaptioned, and with the app's
+  // A new source starts with no trim or crop, upright, forward and uncaptioned, and with the app's
   // own commands: an edit names one source's settings.
   const onOpen = useCallback(() => {
     setEdit({});
-    setSettings(forNewClip);
+    setSettings(forNewSource);
     setOverrides({});
   }, []);
   const { state, dragging, chooseFile, openPath, close, unplayable } =
     useSource(onOpen);
-  const { job, results, start, cancel } = useExport();
+  const { run, entries, start, cancel } = useExport();
   const open = state.stage === 'open' ? state : null;
   const saveTo = useDestination(open ? open.path : null);
   const memory = useMemoryEstimate(
@@ -58,7 +58,7 @@ export default function Editor({ tools }: { tools: Tools }) {
   );
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
-  useClipShortcuts(
+  useEditorShortcuts(
     {
       openFile: () => void chooseFile(),
       showShortcuts: () => setShortcutsOpen(true),
@@ -72,14 +72,14 @@ export default function Editor({ tools }: { tools: Tools }) {
       <Toolbar
         path={state.stage === 'empty' ? null : state.path}
         info={open && open.info}
-        closeDisabled={job !== null}
+        closeDisabled={run !== null}
         onOpen={() => void chooseFile()}
         onClose={close}
       />
       {state.stage === 'open' ? (
         <div className='relative grid min-h-0'>
           <SourceEditor
-            // A new clip starts with fresh media and export state.
+            // A new source starts with fresh media and export state.
             key={state.id}
             source={state}
             trim={edit.trim}
@@ -88,7 +88,7 @@ export default function Editor({ tools }: { tools: Tools }) {
             overrides={overrides}
             onOverridesChange={setOverrides}
             gifskiFound={gifskiFound}
-            results={results}
+            entries={entries}
             memory={memory}
             onSettingsChange={setSettings}
             onTrimChange={(trim) =>
@@ -98,7 +98,7 @@ export default function Editor({ tools }: { tools: Tools }) {
               setEdit((current) => ({ ...current, crop }))
             }
             onUnplayable={unplayable}
-            job={job}
+            run={run}
             saveTo={saveTo}
             onExport={start}
             onCancel={cancel}
@@ -115,11 +115,11 @@ export default function Editor({ tools }: { tools: Tools }) {
               onOpen={(path) => void openPath(path)}
             />
           </PlaceholderColumn>
-          {results.length > 0 || job ? (
-            // This session's outputs stay reachable after their clip is closed.
+          {entries.length > 0 || run ? (
+            // This session's outputs stay reachable after their source is closed.
             <Inspector
-              results={results}
-              job={job}
+              entries={entries}
+              run={run}
               onCancel={cancel}
               output={<NothingOpen settings={settings} />}
             />

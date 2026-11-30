@@ -7,7 +7,7 @@ import {
   useRangeThumbnails,
   useTimelineThumbnails,
 } from './useTimelineThumbnails';
-import { formatClipTime, parseClipTime } from './lib/trim';
+import { formatTime, parseTime } from './lib/trim';
 import {
   isZoomed,
   panBy,
@@ -25,7 +25,7 @@ type Selection = { start: number; end: number };
 const button =
   'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-md text-fg-soft hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50';
 
-/** The zoom slider's steps from the whole clip to the deepest zoom. */
+/** The zoom slider's steps from the whole source to the deepest zoom. */
 const zoomSteps = 1000;
 
 /** Ctrl+wheel zooms by e^(this × deltaY): one 100-pixel notch is about 22%. */
@@ -73,12 +73,12 @@ export default function TimelineDock({
   total: number;
   frameSeconds: number;
   selection: Selection;
-  /** Whether the selection is less than the whole clip, so Whole video has work to do. */
+  /** Whether the selection is less than the whole source, so Whole video has work to do. */
   trimmed: boolean;
   currentTime: number;
   disabled: boolean;
   playError: string;
-  /** A new selection, or undefined for the whole clip. */
+  /** A new selection, or undefined for the whole source. */
   onSelectionChange: (selection: Selection | undefined) => void;
   onSeek: (seconds: number) => void;
   onScrubChange: (scrubbing: boolean) => void;
@@ -251,7 +251,7 @@ export default function TimelineDock({
 }
 
 /**
- * The zoomed timeline's horizontal scrollbar: the thumb is the view's share of the clip. Dragging
+ * The zoomed timeline's horizontal scrollbar: the thumb is the view's share of the source. Dragging
  * it scrolls; pressing beside it centres the view there first. The wheel does the same for
  * keyboard-and-wheel users, so it is left out of the accessibility tree.
  */
@@ -331,7 +331,7 @@ function TimeField({
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
-    const parsed = parseClipTime(draft);
+    const parsed = parseTime(draft);
     setDraft(null);
     if (parsed !== null) onCommit(parsed);
   };
@@ -344,7 +344,7 @@ function TimeField({
         spellCheck={false}
         autoComplete='off'
         className='h-full w-[10ch] bg-transparent pr-2 font-mono text-base normal-case text-fg focus:outline-none'
-        value={draft ?? formatClipTime(seconds)}
+        value={draft ?? formatTime(seconds)}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {

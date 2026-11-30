@@ -4,7 +4,7 @@ import type { ExportOutput } from '../../ipc/export';
 import { fileTypeInfo, type FileType } from './output-settings';
 
 /** The running export, from Export until `run_export` resolves. */
-export type ExportJob = {
+export type ExportRun = {
   /** The ticked file types in run order. */
   fileTypes: readonly FileType[];
   /** The one being made, or the last one once all have settled. */
@@ -27,15 +27,15 @@ export type RunRow =
   | { state: 'queued' }
   | ExportOutput;
 
-export function runRow(job: ExportJob, fileType: FileType, now: number): RunRow {
-  const settled = job.settled[fileType];
+export function runRow(run: ExportRun, fileType: FileType, now: number): RunRow {
+  const settled = run.settled[fileType];
   if (settled) return settled;
-  if (fileType !== job.fileType) return { state: 'queued' };
+  if (fileType !== run.fileType) return { state: 'queued' };
   return {
     state: 'running',
-    done: job.done,
-    secondsLeft: secondsLeft(job.done, now - job.fileTypeStartedAt),
-    estimate: job.estimates[fileType],
+    done: run.done,
+    secondsLeft: secondsLeft(run.done, now - run.fileTypeStartedAt),
+    estimate: run.estimates[fileType],
   };
 }
 
@@ -62,20 +62,20 @@ export function formatMinutes(seconds: number): string {
 }
 
 /** The whole run's progress from 0 to 1: settled file types count in full. */
-export function overallProgress(job: ExportJob): number {
-  const settled = job.fileTypes.filter((type) => job.settled[type]).length;
-  const running = job.settled[job.fileType] ? 0 : job.done;
-  return Math.min(1, (settled + running) / job.fileTypes.length);
+export function overallProgress(run: ExportRun): number {
+  const settled = run.fileTypes.filter((type) => run.settled[type]).length;
+  const running = run.settled[run.fileType] ? 0 : run.done;
+  return Math.min(1, (settled + running) / run.fileTypes.length);
 }
 
 /** The footer bar's words: `Making WebP (2 of 3) · 42%`. */
-export function progressText(job: ExportJob): string {
-  const label = fileTypeInfo[job.fileType].label;
-  const total = job.fileTypes.length;
-  const index = Math.max(0, job.fileTypes.indexOf(job.fileType));
+export function progressText(run: ExportRun): string {
+  const label = fileTypeInfo[run.fileType].label;
+  const total = run.fileTypes.length;
+  const index = Math.max(0, run.fileTypes.indexOf(run.fileType));
   const count = total > 1 ? ` (${index + 1} of ${total})` : '';
   // A GIF's palette pass reads every frame before the first is written.
-  if (job.done === 0)
-    return `Making ${label}${count}${job.fileType === 'gif' ? ', analysing colours' : ''}…`;
-  return `Making ${label}${count} · ${Math.round(job.done * 100)}%`;
+  if (run.done === 0)
+    return `Making ${label}${count}${run.fileType === 'gif' ? ', analysing colours' : ''}…`;
+  return `Making ${label}${count} · ${Math.round(run.done * 100)}%`;
 }

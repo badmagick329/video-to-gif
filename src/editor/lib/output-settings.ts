@@ -1,4 +1,4 @@
-import { ClipCrop } from './types';
+import { Crop } from './types';
 import type { Size } from './output-preview';
 
 /**
@@ -95,7 +95,7 @@ export const directionOptions: ReadonlyArray<{
   { value: 'boomerang', label: 'Boomerang' },
 ];
 
-/** Gif Studio's speed slider steps. */
+/** gif-studio's speed slider steps. */
 export const speedSteps = [
   0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3,
 ] as const;
@@ -170,11 +170,11 @@ export const defaultOutputSettings: OutputSettings = {
 };
 
 /**
- * Gif Studio starts each clip unrotated, unflipped, forward and uncaptioned,
+ * gif-studio starts each source unrotated, unflipped, forward and uncaptioned,
  * since those suit one recording; width, timing, quality, speed and caption
  * size carry over.
  */
-export function forNewClip(settings: OutputSettings): OutputSettings {
+export function forNewSource(settings: OutputSettings): OutputSettings {
   return {
     ...settings,
     direction: defaultOutputSettings.direction,
@@ -186,7 +186,7 @@ export function forNewClip(settings: OutputSettings): OutputSettings {
   };
 }
 
-/** The settings a new clip starts with, in a line: file types, width and frame rate. */
+/** The settings a new source starts with, in a line: file types, width and frame rate. */
 export function carriedOverSummary(settings: OutputSettings): string {
   const types =
     fileTypeOrder
@@ -254,10 +254,10 @@ export function evenDown(value: number): number {
 
 /**
  * Source pixels FFmpeg's crop filter keeps. It truncates `iw*fraction`, so
- * this does too, which keeps the preview's numbers equal to the file's.
+ * this does too, which keeps the output preview's numbers equal to the file's.
  */
 export function croppedSourceSize(
-  crop: ClipCrop | undefined,
+  crop: Crop | undefined,
   frame: Size
 ): Size {
   const fraction = crop ?? { x: 0, y: 0, width: 1, height: 1 };

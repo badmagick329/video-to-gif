@@ -2,10 +2,10 @@ import { ReactNode, useId, useState } from 'react';
 
 import { RunProgress } from './ExportFooter';
 import RunningCard from './RunningCard';
-import SessionResults from './SessionResults';
+import SessionList from './SessionList';
 import { NoCommand } from './CommandTab';
-import type { ExportJob } from './lib/export-run';
-import type { SessionResult } from './lib/types';
+import type { ExportRun } from './lib/export-run';
+import type { SessionEntry } from './lib/types';
 
 type Tab = 'output' | 'exports' | 'command';
 
@@ -18,8 +18,8 @@ type Tab = 'output' | 'exports' | 'command';
 export default function Inspector({
   output,
   footer,
-  results,
-  job,
+  entries,
+  run,
   onCancel,
   command,
 }: {
@@ -27,9 +27,9 @@ export default function Inspector({
   output: ReactNode;
   /** The export footer, pinned under the Output tab's settings. */
   footer?: ReactNode;
-  results: readonly SessionResult[];
-  /** The running export, which may have started before this clip was opened. */
-  job: ExportJob | null;
+  entries: readonly SessionEntry[];
+  /** The running export, which may have started before this source was opened. */
+  run: ExportRun | null;
   onCancel: () => void;
   /** The Command tab's commands; with nothing open, the tab says what it will show. */
   command?: ReactNode;
@@ -38,7 +38,7 @@ export default function Inspector({
   const id = useId();
   // The badge counts files made, not file types that failed. Starting a run never switches tabs:
   // the footer shows its progress on either.
-  const outputs = results.filter((result) => !('failed' in result)).length;
+  const outputs = entries.filter((entry) => !('failed' in entry)).length;
   const tabs: Array<{ value: Tab; label: string; badge?: number }> = [
     { value: 'output', label: 'Output' },
     { value: 'exports', label: 'Exports', badge: outputs || undefined },
@@ -99,13 +99,13 @@ export default function Inspector({
         className={tab === 'exports' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
       >
         <div className='flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-3'>
-          {job && <RunningCard job={job} />}
-          <SessionResults results={results} />
+          {run && <RunningCard run={run} />}
+          <SessionList entries={entries} />
         </div>
         {/* The run's progress and Cancel stay in reach on this tab too. */}
-        {job && (
+        {run && (
           <div className='shrink-0 border-t border-[#2a2d33] bg-raised px-3.5 pb-3.5 pt-3'>
-            <RunProgress job={job} onCancel={onCancel} />
+            <RunProgress run={run} onCancel={onCancel} />
           </div>
         )}
       </div>

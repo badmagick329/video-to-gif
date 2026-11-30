@@ -7,11 +7,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ClipCrop, ClipTrim } from './lib/types';
+import { Crop, Selection } from './lib/types';
 import type { Size } from './lib/output-preview';
-import { setSelectionEnd, setSelectionStart, toClipTrim } from './lib/trim';
-import { useClipShortcuts } from './useClipShortcuts';
-import ClipTransport from './ClipTransport';
+import { setSelectionEnd, setSelectionStart, toSelection } from './lib/trim';
+import { useEditorShortcuts } from './useEditorShortcuts';
+import TransportRow from './TransportRow';
 import TimelineDock from './TimelineDock';
 import VideoCropper, { CropControls, cropSize } from './VideoCropper';
 import {
@@ -51,10 +51,10 @@ function keepInSelection(player: HTMLVideoElement, playback: Playback) {
 }
 
 /**
- * What the trimmer needs to know about the source. It comes from the probe,
+ * What the source column needs to know about the source. It comes from the probe,
  * not the player, because the player may be showing a smaller proxy.
  */
-export type TrimmerSource = {
+export type PlayerSource = {
   /** The source's path, which thumbnails are asked for by. */
   path: string;
   /** The preview source's URL: the source itself or its proxy. */
@@ -68,11 +68,11 @@ export type TrimmerSource = {
 
 /**
  * The editor's left column: the viewer (mode switch, crop controls, the stage and the transport)
- * over the timeline area. It owns the one `<video>`, which plays the preview source natively; the
+ * over the timeline dock. It owns the one `<video>`, which plays the preview source natively; the
  * output preview draws from it, so in Output mode the source pane stays mounted, clipped to a
  * pixel, rather than unmounting the video.
  */
-export default function VideoTrimmer({
+export default function SourceColumn({
   source,
   trim,
   crop,
@@ -89,26 +89,26 @@ export default function VideoTrimmer({
   playbackRate = 1,
   sideways = false,
 }: {
-  source: TrimmerSource;
-  trim?: ClipTrim;
-  crop?: ClipCrop;
+  source: PlayerSource;
+  trim?: Selection;
+  crop?: Crop;
   disabled: boolean;
-  /** Whether keyboard shortcuts act on this clip. */
+  /** Whether keyboard shortcuts act on this source. */
   active?: boolean;
-  /** The editor; keys pressed inside another element are not this clip's. */
+  /** The editor; keys pressed inside another element are not this source's. */
   card?: RefObject<Element>;
   mode: ViewerMode;
   onModeChange: (mode: ViewerMode) => void;
   /** The output pane, given the stage area it may fill. */
   output: (area: Size) => ReactNode;
-  onChange: (trim: ClipTrim | undefined) => void;
-  onCropChange: (crop: ClipCrop | undefined) => void;
+  onChange: (trim: Selection | undefined) => void;
+  onCropChange: (crop: Crop | undefined) => void;
   /** The output preview draws from this element once it has a frame. */
   onMediaLoaded?: (video: HTMLVideoElement) => void;
   /** The player cannot decode the preview source, or shows no picture. */
   onUnplayable: () => void;
   /**
-   * The output's speed. The editor plays at it, as Gif Studio's does, so
+   * The output's speed. The editor plays at it, as gif-studio's does, so
    * the output preview drawn from this video moves at the output's pace.
    */
   playbackRate?: number;
@@ -168,7 +168,7 @@ export default function VideoTrimmer({
 
   const selection = { start, end };
   const change = (next: { start: number; end: number } | undefined) =>
-    onChange(next && toClipTrim(next, total));
+    onChange(next && toSelection(next, total));
   const seek = (seconds: number) => {
     const clamped = Math.min(total, Math.max(0, seconds));
     if (video.current) video.current.currentTime = clamped;
@@ -179,7 +179,7 @@ export default function VideoTrimmer({
     try {
       await video.current!.play();
     } catch {
-      setPlayError('Could not play this clip. Try a different file.');
+      setPlayError('Could not play this video. Try a different file.');
     }
   };
   const togglePlay = () => {
@@ -210,7 +210,7 @@ export default function VideoTrimmer({
   // only once per animation frame while playing.
   const playheadTime = () => video.current?.currentTime ?? currentTime;
 
-  useClipShortcuts(
+  useEditorShortcuts(
     {
       togglePlay,
       previousFrame: () => step(-frameSeconds),
@@ -320,7 +320,7 @@ export default function VideoTrimmer({
                     onPlay={() => setPlaying(true)}
                     onPause={() => setPlaying(false)}
                     onEnded={() => {
-                      // A selection ending at the clip's end stops the video before the
+                      // A selection ending at the source's end stops the video before the
                       // frame loop sees it, so looping restarts it here.
                       if (!loopSelection) return;
                       seek(start);
@@ -338,7 +338,7 @@ export default function VideoTrimmer({
             </div>
             {mode !== 'source' && output(outputArea)}
           </div>
-          <ClipTransport
+          <TransportRow
             playing={playing}
             currentTime={currentTime}
             total={total}

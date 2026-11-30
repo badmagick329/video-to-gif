@@ -73,7 +73,7 @@ export default function CommandEditDialog({
 
   const button =
     'inline-flex h-7 items-center rounded-md px-3 text-md disabled:opacity-50';
-  // Portalled out of the editor, so its clip shortcuts never see keys typed here.
+  // Portalled out of the editor, so its shortcuts never see keys typed here.
   return createPortal(
     <div className='fixed inset-0 z-50 grid place-items-center bg-black/60 p-4'>
       <form

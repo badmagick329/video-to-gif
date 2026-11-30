@@ -1,16 +1,16 @@
 import type { Size, SourceRect } from './output-preview';
 
 /**
- * The previews' route from the editor's video to their canvases.
+ * The output previews' route from the editor's video to their canvases.
  *
  * Firefox's 2D `drawImage` of a hardware-decoded video reads the whole frame
  * back from the GPU and converts it on the CPU, however small the target:
  * about 13 ms per draw for 1080p and 50 ms for 4K, which held even a single
- * preview to a few frames a second and made the editor's video drop frames.
+ * output preview to a few frames a second and made the editor's video drop frames.
  * Uploading the frame to a WebGL texture stays on the GPU (about 2 ms at any
- * size), so each video's frame is uploaded once, mipmapped, and each preview
+ * size), so each video's frame is uploaded once, mipmapped, and each output preview
  * gets its region rendered at its own canvas size, which a 2D canvas then
- * copies cheaply. Without WebGL2 the previews draw from the video directly.
+ * copies cheaply. Without WebGL2 the output previews draw from the video directly.
  */
 type Renderer = {
   canvas: HTMLCanvasElement;

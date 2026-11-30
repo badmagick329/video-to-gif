@@ -7,12 +7,12 @@ import { renderSourceEditor } from './harness';
 import type { SourceInfo } from '../../ipc/probe';
 import {
   backend,
-  clipBackend,
+  sourceBackend,
   core,
   dialog,
   drop,
   mock2dCanvas,
-  openClip,
+  dropSource,
   estimatedSize,
   exportButton,
   outputSize,
@@ -209,7 +209,7 @@ test('says when ffmpeg fails to make the proxy', async () => {
   expectFolded(alert, 'Conversion failed!');
 });
 
-test('removing the clip mid-proxy closes its source in the backend', async () => {
+test('removing the source mid-proxy closes it in the backend', async () => {
   const proxy = deferred<string>();
   const closed: unknown[] = [];
   backend({
@@ -240,8 +240,8 @@ test('removing the clip mid-proxy closes its source in the backend', async () =>
   ).toBeInTheDocument();
 });
 
-test('removing a clip that plays the source also closes it', async () => {
-  clipBackend(info);
+test('removing a source played directly also closes it', async () => {
+  sourceBackend(info);
   const closeSource = vi.fn(async () => {});
   tauri.commands.close_source = closeSource;
   await renderWithListeners(<Editor tools={toolsFound} />);
@@ -262,9 +262,9 @@ describe('on a proxy, sizes are in the source’s displayed pixels', () => {
     fireEvent.click(screen.getByRole('button', { name }));
 
   async function openProxied() {
-    clipBackend(uhd, 'proxy');
+    sourceBackend(uhd, 'proxy');
     await renderWithListeners(<Editor tools={toolsFound} />);
-    return openClip('C:\\videos\\uhd.mkv', { width: 1280, height: 720 });
+    return dropSource('C:\\videos\\uhd.mkv', { width: 1280, height: 720 });
   }
 
   test('the crop readout and output size scale to the source, not the proxy', async () => {

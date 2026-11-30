@@ -26,7 +26,7 @@ const MIN_STEP: f64 = 0.005;
 /// settings holds frames until the input ends, or `None` when frames flow to the encoder as they
 /// are read, so the encoder's own times measure the run.
 ///
-/// The shares come from timing each case on a 20 s 1080p clip at 480 and 1080 wide: reading the
+/// The shares come from timing each case on a 20 s 1080p source at 480 and 1080 wide: reading the
 /// input took 20 to 45% of an ffmpeg GIF's run, whose palette and dithering follow, and 3 to 31%
 /// of a reversed WebP or MP4, where encoding dominates. Boomerang WebP and MP4 encode the forward
 /// half as it is read, so they need no tap. A gifski GIF streams like them: ffmpeg's frames go

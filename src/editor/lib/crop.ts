@@ -1,7 +1,7 @@
-import { ClipCrop } from './types';
+import { Crop } from './types';
 
 export type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
-export const fullFrame: ClipCrop = { x: 0, y: 0, width: 1, height: 1 };
+export const fullFrame: Crop = { x: 0, y: 0, width: 1, height: 1 };
 
 /** Ratios are output width over height in pixels, which is what users pick by. */
 export const cropRatios = [
@@ -23,7 +23,7 @@ const clamp = (value: number, min: number, max: number) =>
  */
 const heightPerWidth = (ratio: number, aspect: number) => aspect / ratio;
 
-export function moveCrop(crop: ClipCrop, dx: number, dy: number): ClipCrop {
+export function moveCrop(crop: Crop, dx: number, dy: number): Crop {
   return {
     ...crop,
     x: clamp(crop.x + dx, 0, 1 - crop.width),
@@ -33,10 +33,10 @@ export function moveCrop(crop: ClipCrop, dx: number, dy: number): ClipCrop {
 
 /** The largest box of `ratio` inside `crop`, centred on it. */
 export function fitRatio(
-  crop: ClipCrop,
+  crop: Crop,
   ratio: number,
   aspect: number
-): ClipCrop {
+): Crop {
   const k = heightPerWidth(ratio, aspect);
   const width = Math.min(crop.width, crop.height / k);
   const height = width * k;
@@ -49,16 +49,16 @@ export function fitRatio(
 }
 
 /**
- * Gif Studio's re-fit when a turn flips a locked ratio's orientation: the
+ * gif-studio's re-fit when a turn flips a locked ratio's orientation: the
  * new ratio around the old box's centre, at least as wide or as tall as the
  * old box, so turning back and forth doesn't shrink it step by step the way
  * `fitRatio` inside the old box would.
  */
 export function refitRatio(
-  crop: ClipCrop,
+  crop: Crop,
   ratio: number,
   aspect: number
-): ClipCrop {
+): Crop {
   const largest = fitRatio(fullFrame, ratio, aspect);
   const scale = Math.min(
     1,
@@ -86,13 +86,13 @@ export function sourceRatio(ratio: number, sideways: boolean): number {
  * would cross an edge.
  */
 export function resizeCrop(
-  crop: ClipCrop,
+  crop: Crop,
   handle: CropHandle,
   dx: number,
   dy: number,
   aspect: number,
   ratio: number | null
-): ClipCrop {
+): Crop {
   const left = handle.includes('w');
   const right = handle.includes('e');
   const top = handle.includes('n');
@@ -142,7 +142,7 @@ export function resizeCrop(
 
 /** Pixel size of a crop, rounded the way the readouts show it. */
 export function cropPixels(
-  crop: ClipCrop,
+  crop: Crop,
   dimensions: { width: number; height: number }
 ) {
   return {
@@ -153,7 +153,7 @@ export function cropPixels(
 
 /** A box covering every source pixel is no crop, so nothing extra is stored or encoded. */
 export function isFullFrame(
-  crop: ClipCrop,
+  crop: Crop,
   dimensions: { width: number; height: number }
 ) {
   const size = cropPixels(crop, dimensions);

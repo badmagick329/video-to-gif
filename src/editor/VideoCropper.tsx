@@ -9,7 +9,7 @@ import {
   useId,
 } from 'react';
 import clsx from 'clsx';
-import { ClipCrop } from './lib/types';
+import { Crop } from './lib/types';
 import {
   CropHandle,
   cropPixels,
@@ -74,7 +74,7 @@ type Dimensions = { width: number; height: number };
 
 /** The crop's size in output pixels: a quarter turn swaps the source's sides. */
 export function cropSize(
-  crop: ClipCrop | undefined,
+  crop: Crop | undefined,
   dimensions: Dimensions,
   sideways: boolean
 ): Dimensions {
@@ -96,18 +96,18 @@ export function CropControls({
   onChange,
 }: {
   dimensions: Dimensions;
-  crop?: ClipCrop;
+  crop?: Crop;
   /** Output width over height, or null for a free box. */
   ratio: number | null;
   disabled: boolean;
   sideways: boolean;
   onRatioChange: (ratio: number | null) => void;
-  onChange: (crop: ClipCrop | undefined) => void;
+  onChange: (crop: Crop | undefined) => void;
 }) {
   const selection = crop ?? fullFrame;
   const aspect = dimensions.width / dimensions.height;
   const lockedRatio = ratio === null ? null : sourceRatio(ratio, sideways);
-  const commit = (next: ClipCrop) =>
+  const commit = (next: Crop) =>
     onChange(isFullFrame(next, dimensions) ? undefined : next);
   return (
     <div
@@ -167,11 +167,11 @@ export default function VideoCropper({
   children: ReactNode;
   /** Readouts and the full-frame check use these pixels. */
   dimensions: Dimensions | null;
-  crop?: ClipCrop;
+  crop?: Crop;
   /** The ratio chosen in `CropControls`, output width over height; null is free. */
   ratio: number | null;
   disabled: boolean;
-  onChange: (crop: ClipCrop | undefined) => void;
+  onChange: (crop: Crop | undefined) => void;
   /** Tallest the video may draw, in CSS pixels; it matches the video's own cap. */
   maxHeight?: number;
   /**
@@ -188,14 +188,14 @@ export default function VideoCropper({
     y: number;
     width: number;
     height: number;
-    crop: ClipCrop;
+    crop: Crop;
     handle: CropHandle | 'move';
   }>();
   const helpId = useId();
   const selection = crop ?? fullFrame;
   const aspect = dimensions ? dimensions.width / dimensions.height : 1;
   const lockedRatio = ratio === null ? null : sourceRatio(ratio, sideways);
-  const commit = (next: ClipCrop) =>
+  const commit = (next: Crop) =>
     onChange(dimensions && isFullFrame(next, dimensions) ? undefined : next);
 
   // A turn flips what a locked ratio means on the source, so re-fit the box
@@ -209,7 +209,7 @@ export default function VideoCropper({
   });
   const update = (
     handle: CropHandle | 'move',
-    original: ClipCrop,
+    original: Crop,
     dx: number,
     dy: number
   ) =>

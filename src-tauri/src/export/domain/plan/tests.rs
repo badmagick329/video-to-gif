@@ -18,7 +18,7 @@ fn info() -> Value {
     })
 }
 
-/// A request as Convert sends it, with mgck's default settings.
+/// A request as the Export button sends it, with mgck's default settings.
 fn request() -> Value {
     json!({
         "path": "C:\\clips\\dance.mp4",

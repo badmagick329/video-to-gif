@@ -7,13 +7,13 @@ import Editor from '../Editor';
 import type { CommandEdit, ExportRequest } from '../lib/types';
 import type { ExportCommand, MemoryRequest } from '../../ipc/export';
 import {
-  clipBackend,
+  sourceBackend,
   estimateAnswers,
   estimatedSize,
   exportButton,
   invoked,
   mock2dCanvas,
-  openClip,
+  dropSource,
   renderWithListeners,
   resetTauri,
   sourceInfo,
@@ -67,9 +67,9 @@ const showTab = async (name: 'Output' | 'Command') => {
   await wait(0);
 };
 
-/** Opens a 4-second 1280 × 720 clip from C:\videos in the window. */
+/** Opens a 4-second 1280 × 720 source from C:\videos in the window. */
 async function openEditor({ gifski = false } = {}) {
-  clipBackend(sourceInfo());
+  sourceBackend(sourceInfo());
   Object.assign(tauri.commands, {
     export_command: async (args: Record<string, unknown>) =>
       commandsFor(args as CommandArgs),
@@ -78,7 +78,7 @@ async function openEditor({ gifski = false } = {}) {
     estimate_output_size: estimateAnswers({ gif: 1_000_000, webp: 2_000_000 }),
   });
   await renderWithListeners(<Editor tools={gifski ? toolsWithGifski : toolsFound} />);
-  await openClip('C:\\videos\\one.mp4', { width: 1280, height: 720 });
+  await dropSource('C:\\videos\\one.mp4', { width: 1280, height: 720 });
   await wait(0);
 }
 
@@ -266,7 +266,7 @@ test('opening another video clears every edit', async () => {
   await openEditor();
   await editGif('-i {input} -vf fps=10 {output}');
 
-  await openClip('C:\\videos\\two.mp4', { width: 1280, height: 720 });
+  await dropSource('C:\\videos\\two.mp4', { width: 1280, height: 720 });
   await wait(0);
   await showTab('Command');
   expect(within(block('GIF')).queryByText('Custom')).toBeNull();

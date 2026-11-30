@@ -2,7 +2,7 @@ import { LuFolderOpen, LuX } from 'react-icons/lu';
 
 import type { SourceInfo } from '../ipc/probe';
 import { fileName } from './useSource';
-import { formatClipTime } from './lib/trim';
+import { formatTime } from './lib/trim';
 
 /** ffprobe's codec names as people know them; anything else is shown upper-cased. */
 const codecNames: Record<string, string> = {
@@ -36,7 +36,7 @@ export function sourceChips(info: SourceInfo): string[] {
     `${info.width} × ${info.height}`,
     codecName(info.videoCodec),
     `${Number(info.frameRate.toFixed(2))} fps`,
-    formatClipTime(info.duration),
+    formatTime(info.duration),
     ...(info.audioCodec ? [codecName(info.audioCodec)] : []),
   ];
 }

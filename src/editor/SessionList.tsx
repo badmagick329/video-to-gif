@@ -7,26 +7,26 @@ import {
   showOutputInFolder,
 } from '../ipc/export';
 import { sourceFolder } from './useDestination';
-import { SessionResult } from './lib/types';
+import { SessionEntry } from './lib/types';
 import { fileTypeInfo, formatBytes } from './lib/output-settings';
 
 /**
  * The Exports tab's *This session* list: every output this session made, newest first, and every
  * file type that failed. Each output shows a thumbnail drawn from its file, its name, then format,
- * pixel size and bytes, with Open, Show in folder and Copy. It belongs to the window, not the clip, so
+ * pixel size and bytes, with Open, Show in folder and Copy. It belongs to the window, not the source, so
  * opening another video keeps it.
  */
-export default function SessionResults({
-  results,
+export default function SessionList({
+  entries,
 }: {
   /** Newest first. */
-  results: readonly SessionResult[];
+  entries: readonly SessionEntry[];
 }) {
-  const newest = results.find((result) => !('failed' in result));
+  const newest = entries.find((entry) => !('failed' in entry));
   return (
-    <section aria-labelledby='session-results' className='flex flex-col gap-1.5'>
+    <section aria-labelledby='session-list' className='flex flex-col gap-1.5'>
       <h3
-        id='session-results'
+        id='session-list'
         className='flex justify-between gap-3 text-xs font-semibold uppercase tracking-[.07em] text-dim'
       >
         This session
@@ -40,19 +40,19 @@ export default function SessionResults({
           </span>
         )}
       </h3>
-      {results.length === 0 ? (
+      {entries.length === 0 ? (
         <p className='text-md text-dim'>Nothing yet. Your files show up here.</p>
       ) : (
         <ul className='flex flex-col gap-0.5'>
-          {results.map((result) => (
+          {entries.map((entry) => (
             <li
-              key={result.id}
+              key={entry.id}
               className='grid grid-cols-[56px_minmax(0,1fr)] gap-2.5 rounded-lg p-2 hover:bg-raised'
             >
-              {'failed' in result ? (
-                <FailedRow result={result} />
+              {'failed' in entry ? (
+                <FailedRow entry={entry} />
               ) : (
-                <OutputRow result={result} />
+                <OutputRow entry={entry} />
               )}
             </li>
           ))}
@@ -63,9 +63,9 @@ export default function SessionResults({
 }
 
 function FailedRow({
-  result,
+  entry,
 }: {
-  result: Extract<SessionResult, { failed: true }>;
+  entry: Extract<SessionEntry, { failed: true }>;
 }) {
   return (
     <>
@@ -77,10 +77,10 @@ function FailedRow({
       </div>
       <div className='flex min-w-0 flex-col gap-1'>
         <p className='text-md font-medium text-danger'>
-          {fileTypeInfo[result.fileType].label} failed
+          {fileTypeInfo[entry.fileType].label} failed
         </p>
-        {result.reason && (
-          <ErrorDetails summary="ffmpeg's error" details={result.reason} />
+        {entry.reason && (
+          <ErrorDetails summary="ffmpeg's error" details={entry.reason} />
         )}
       </div>
     </>
@@ -120,13 +120,13 @@ function actionProblem(error: unknown, name: string): string {
 }
 
 function OutputRow({
-  result,
+  entry,
 }: {
-  result: Exclude<SessionResult, { failed: true }>;
+  entry: Exclude<SessionEntry, { failed: true }>;
 }) {
   const [problem, setProblem] = useState('');
   const [copied, setCopied] = useState(false);
-  const label = fileTypeInfo[result.fileType].label;
+  const label = fileTypeInfo[entry.fileType].label;
 
   // "Copied" confirms the copy for a moment, then the button reads Copy again.
   useEffect(() => {
@@ -139,9 +139,9 @@ function OutputRow({
     (action: (path: string) => Promise<void>, then?: () => void) => () => {
       setProblem('');
       setCopied(false);
-      action(result.path)
+      action(entry.path)
         .then(then)
-        .catch((error: unknown) => setProblem(actionProblem(error, result.name)));
+        .catch((error: unknown) => setProblem(actionProblem(error, entry.name)));
     };
   const button =
     'inline-flex h-6 items-center rounded-[5px] border border-line-strong bg-control px-2 text-[11.5px] hover:bg-control-hover';
@@ -149,10 +149,10 @@ function OutputRow({
 
   return (
     <>
-      {result.fileType === 'mp4' ? (
+      {entry.fileType === 'mp4' ? (
         // The first frame stands still as the thumbnail.
         <video
-          src={result.url}
+          src={entry.url}
           aria-label={`${label} preview`}
           className={thumbnail}
           preload='metadata'
@@ -160,21 +160,21 @@ function OutputRow({
           playsInline
         />
       ) : (
-        <img src={result.url} alt={`${label} preview`} className={thumbnail} />
+        <img src={entry.url} alt={`${label} preview`} className={thumbnail} />
       )}
       <div className='min-w-0'>
-        <p className='truncate text-md' title={result.path}>
-          {result.name}
+        <p className='truncate text-md' title={entry.path}>
+          {entry.name}
         </p>
         <p className='mt-0.5 text-[11.5px] text-muted'>
-          {label} · {result.width} × {result.height} ·{' '}
-          <span className='font-mono text-fg-label'>{formatBytes(result.size)}</span>
+          {label} · {entry.width} × {entry.height} ·{' '}
+          <span className='font-mono text-fg-label'>{formatBytes(entry.size)}</span>
         </p>
         <div className='mt-1.5 flex flex-wrap gap-1'>
           <button
             type='button'
             className={button}
-            aria-label={`Open ${result.name}`}
+            aria-label={`Open ${entry.name}`}
             onClick={act(openOutput)}
           >
             Open
@@ -182,7 +182,7 @@ function OutputRow({
           <button
             type='button'
             className={button}
-            aria-label={`Show ${result.name} in folder`}
+            aria-label={`Show ${entry.name} in folder`}
             onClick={act(showOutputInFolder)}
           >
             Show in folder
@@ -190,7 +190,7 @@ function OutputRow({
           <button
             type='button'
             className={button}
-            aria-label={`Copy ${result.name}`}
+            aria-label={`Copy ${entry.name}`}
             title='Copy the file, to paste into a folder or a chat'
             onClick={act(copyOutput, () => setCopied(true))}
           >

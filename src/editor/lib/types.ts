@@ -3,20 +3,20 @@
 import type { SourceInfo } from '../../ipc/probe';
 import type { OutputSettings, FileType } from './output-settings';
 
-export type ClipTrim = { start: number; end: number };
+export type Selection = { start: number; end: number };
 /**
  * Fractions of the source's displayed frame. They keep crops independent of the player's size
  * and of a proxy's resolution; pixel figures come from multiplying by the source's displayed
  * size (`croppedSourceSize`, `cropPixels`), never by the player's.
  */
-export type ClipCrop = { x: number; y: number; width: number; height: number };
+export type Crop = { x: number; y: number; width: number; height: number };
 
 /**
  * One output an export made, or one file type that failed, kept for the rest of the session.
  * `path` is what Rust reported; Open and Show in folder send it back unchanged, since Rust accepts
  * only paths it produced.
  */
-export type SessionResult =
+export type SessionEntry =
   | {
       id: string;
       fileType: FileType;
@@ -32,7 +32,7 @@ export type SessionResult =
   | { id: string; fileType: FileType; failed: true; reason?: string };
 
 /**
- * What the Export button asks for: mgck's single-pass job, with the source as a path and its
+ * What the Export button asks for: mgck's single-pass export, with the source as a path and its
  * probed info. Rust's `export::domain::plan::ExportRequest` mirrors it; change them together.
  * Rust works out the output size and length from `info`, the crop and the settings itself, with
  * the same functions as `output-settings.ts`, and refuses captions drawn at any other size.
@@ -41,8 +41,8 @@ export type ExportRequest = {
   path: string;
   /** What `probe_source` returned for `path`. */
   info: SourceInfo;
-  trim?: ClipTrim;
-  crop?: ClipCrop;
+  trim?: Selection;
+  crop?: Crop;
   /** `fileTypes` in `fileTypeOrder`. Caption text and size are not read: `captions` carries them. */
   settings: OutputSettings;
   keepSound: boolean;

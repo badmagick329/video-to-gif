@@ -1,5 +1,5 @@
 //! Opening a source and Recent, through `open_source`'s body with a temp app-data folder and a
-//! short clip that the real ffmpeg on PATH makes at test time. A "relaunch" is a new
+//! short source that the real ffmpeg on PATH makes at test time. A "relaunch" is a new
 //! [`Previewer`] and [`RecentSources`] over the same app-data folder, as a restarted app builds.
 
 use std::cell::RefCell;
@@ -73,14 +73,14 @@ fn probe(path: &Path) -> SourceInfo {
 /// A temp folder holding the app data, the preview temp folders and a 2 s H.264 clip.
 struct Fixture {
     root: TempDir,
-    clip: PathBuf,
+    source: PathBuf,
 }
 
 impl Fixture {
     fn new() -> Self {
         let root = TempDir::new().unwrap();
         fs::create_dir(root.path().join("videos")).unwrap();
-        let clip = root.path().join("videos").join("short clip.mp4");
+        let source = root.path().join("videos").join("short clip.mp4");
         let ffmpeg = SearchPath::from_env()
             .locate_tools()
             .ffmpeg
@@ -89,7 +89,7 @@ impl Fixture {
             .args(["-v", "error", "-y", "-f", "lavfi"])
             .args(["-i", "testsrc2=size=320x180:rate=30:duration=2"])
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
-            .arg(&clip)
+            .arg(&source)
             .output()
             .unwrap();
         assert!(
@@ -97,7 +97,7 @@ impl Fixture {
             "ffmpeg failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        Self { root, clip }
+        Self { root, source }
     }
 
     fn app_data(&self) -> PathBuf {
@@ -118,17 +118,20 @@ fn an_opened_video_is_in_recent_after_a_relaunch_and_reopens_through_the_same_ro
     let fixture = Fixture::new();
     let first = fixture.launch(1);
     assert_eq!(first.recent.load().unwrap(), []);
-    assert_eq!(first.open(&fixture.clip, 1_000), Ok(PreviewSource::Source));
+    assert_eq!(
+        first.open(&fixture.source, 1_000),
+        Ok(PreviewSource::Source)
+    );
     assert_eq!(
         *first.admitted.borrow(),
-        std::slice::from_ref(&fixture.clip)
+        std::slice::from_ref(&fixture.source)
     );
     drop(first);
 
     let second = fixture.launch(2);
     let recent = second.recent.load().unwrap();
     assert_eq!(recent.len(), 1);
-    assert_eq!(recent[0].path, fixture.clip);
+    assert_eq!(recent[0].path, fixture.source);
     assert!(
         (recent[0].duration - 2.0).abs() < 0.1,
         "{}",
@@ -144,7 +147,7 @@ fn an_opened_video_is_in_recent_after_a_relaunch_and_reopens_through_the_same_ro
     );
     assert_eq!(
         *second.admitted.borrow(),
-        std::slice::from_ref(&fixture.clip)
+        std::slice::from_ref(&fixture.source)
     );
     assert_eq!(second.recent.load().unwrap()[0].opened_at, 2_000);
 }
@@ -153,10 +156,10 @@ fn an_opened_video_is_in_recent_after_a_relaunch_and_reopens_through_the_same_ro
 fn a_deleted_video_leaves_recent_on_the_next_launch() {
     let fixture = Fixture::new();
     let first = fixture.launch(1);
-    first.open(&fixture.clip, 1_000).unwrap();
+    first.open(&fixture.source, 1_000).unwrap();
     drop(first);
 
-    fs::remove_file(&fixture.clip).unwrap();
+    fs::remove_file(&fixture.source).unwrap();
     let second = fixture.launch(2);
     assert_eq!(second.recent.load().unwrap(), []);
     // Opening the old path fails as a missing file, admitting nothing.
@@ -169,7 +172,7 @@ fn a_deleted_video_leaves_recent_on_the_next_launch() {
         container: "mov,mp4,m4a,3gp,3g2,mj2".into(),
         audio_codec: None,
     };
-    let result = second.open_with(&fixture.clip, info, 2_000, Ok(()));
+    let result = second.open_with(&fixture.source, info, 2_000, Ok(()));
     assert!(
         matches!(result, Err(PreviewError::NotFound { .. })),
         "{result:?}"
@@ -181,8 +184,8 @@ fn a_deleted_video_leaves_recent_on_the_next_launch() {
 fn a_source_the_webview_cannot_be_given_stays_out_of_recent() {
     let fixture = Fixture::new();
     let launch = fixture.launch(1);
-    let info = probe(&fixture.clip);
-    let result = launch.open_with(&fixture.clip, info, 1_000, Err("scope refused".into()));
+    let info = probe(&fixture.source);
+    let result = launch.open_with(&fixture.source, info, 1_000, Err("scope refused".into()));
     assert!(
         matches!(&result, Err(PreviewError::NotServable { reason, .. }) if reason == "scope refused"),
         "{result:?}"

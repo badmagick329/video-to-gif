@@ -4,18 +4,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import Editor from '../Editor';
-import SessionResults from '../SessionResults';
+import SessionList from '../SessionList';
 import { sourceFolder } from '../useDestination';
 import type { ExportOutput } from '../../ipc/export';
 import {
   backend,
-  clipBackend,
+  sourceBackend,
   core,
   dialog,
   emit,
   estimateAnswers,
   mock2dCanvas,
-  openClip,
+  dropSource,
   renderWithListeners,
   resetTauri,
   sourceInfo,
@@ -69,9 +69,9 @@ function heldExport() {
   };
 }
 
-/** Opens a 4-second 1280 × 720 clip from C:\videos with the given extra commands. */
+/** Opens a 4-second 1280 × 720 source from C:\videos with the given extra commands. */
 async function openEditor(commands: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {}) {
-  clipBackend(sourceInfo());
+  sourceBackend(sourceInfo());
   Object.assign(tauri.commands, {
     open_output: async () => {},
     show_output_in_folder: async () => {},
@@ -81,7 +81,7 @@ async function openEditor(commands: Record<string, (args: Record<string, unknown
     ...commands,
   });
   const view = await renderWithListeners(<Editor tools={toolsFound} />);
-  await openClip(source, { width: 1280, height: 720 });
+  await dropSource(source, { width: 1280, height: 720 });
   return view;
 }
 
@@ -93,7 +93,7 @@ const progressBar = () => {
   showTab('Output');
   return screen.getByRole('progressbar', { name: 'Export progress' });
 };
-const results = () => {
+const sessionList = () => {
   showTab('Exports');
   return screen.getByRole('region', { name: /^This session/ });
 };
@@ -129,7 +129,7 @@ describe('Export', () => {
     expect(progressBar()).toHaveAttribute('aria-valuenow', '50');
 
     // The GIF is listed while WebP is still being made, playing from its file.
-    const gifRow = within(results()).getByRole('listitem');
+    const gifRow = within(sessionList()).getByRole('listitem');
     expect(gifRow).toHaveTextContent('one.gif');
     expect(gifRow).toHaveTextContent('GIF · 480 × 270 · 1.5 MiB');
     expect(within(gifRow).getByRole('img', { name: 'GIF preview' })).toHaveAttribute(
@@ -146,7 +146,7 @@ describe('Export', () => {
       'Saved GIF, WebP and MP4 to C:\\videos.'
     );
     // Events and the resolved list both carry each output; it is listed once, newest first.
-    const rows = within(results()).getAllByRole('listitem');
+    const rows = within(sessionList()).getAllByRole('listitem');
     expect(rows.map((row) => within(row).getByText(/^one\./).textContent)).toEqual([
       'one.mp4',
       'one.webp',
@@ -154,7 +154,7 @@ describe('Export', () => {
     ]);
     expect(within(rows[0]!).getByLabelText('MP4 preview').tagName).toBe('VIDEO');
     // The header names the folder the newest output went to.
-    expect(within(results()).getByRole('heading')).toHaveTextContent('This sessionC:\\videos');
+    expect(within(sessionList()).getByRole('heading')).toHaveTextContent('This sessionC:\\videos');
     showTab('Output');
     expect(exportButton()).toBeEnabled();
   });
@@ -164,7 +164,7 @@ describe('Export', () => {
     const run = heldExport();
     await runExport();
     await run.finish([done('gif')]);
-    expect(within(results()).getByRole('listitem')).toHaveTextContent('one.gif');
+    expect(within(sessionList()).getByRole('listitem')).toHaveTextContent('one.gif');
   });
 
   test('Cancel stops the run; the file types it stopped leave nothing in the list', async () => {
@@ -186,7 +186,7 @@ describe('Export', () => {
       'Cancelled; nothing unfinished was left behind. GIF saved to C:\\videos.'
     );
     expect(screen.queryByRole('progressbar', { name: 'Export progress' })).toBeNull();
-    expect(within(results()).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(sessionList()).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByRole('tab', { name: /^Exports/ })).toHaveAccessibleName('Exports 1 output');
   });
 
@@ -201,7 +201,7 @@ describe('Export', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       "WebP failed; ffmpeg's error is in the Exports tab. GIF saved to C:\\videos."
     );
-    const failed = within(results()).getAllByRole('listitem')[0]!;
+    const failed = within(sessionList()).getAllByRole('listitem')[0]!;
     expect(failed).toHaveTextContent('WebP failed');
     const details = failed.querySelector('details')!;
     expect(details.open).toBe(false);
@@ -219,7 +219,7 @@ describe('Export', () => {
     expect(alert).toHaveTextContent('These settings cannot be exported.');
     expect(alert.querySelector('pre')).toHaveTextContent('the crop lies outside the frame');
     expect(exportButton()).toBeEnabled();
-    expect(within(results()).queryByRole('listitem')).toBeNull();
+    expect(within(sessionList()).queryByRole('listitem')).toBeNull();
   });
 
   test('a destination deleted since it was picked is reported, not written to', async () => {
@@ -323,9 +323,9 @@ describe('This session', () => {
     const run = heldExport();
     await runExport();
     await run.finish([done('gif')]);
-    await openClip('C:\\videos\\two.mp4', { width: 1280, height: 720 });
+    await dropSource('C:\\videos\\two.mp4', { width: 1280, height: 720 });
     expect(screen.getByRole('button', { name: 'Close two.mp4' })).toBeInTheDocument();
-    expect(within(results()).getByRole('listitem')).toHaveTextContent('one.gif');
+    expect(within(sessionList()).getByRole('listitem')).toHaveTextContent('one.gif');
     expect(screen.getByRole('tab', { name: /^Exports/ })).toHaveAccessibleName('Exports 1 output');
   });
 
@@ -360,8 +360,8 @@ describe('This session', () => {
 
   test('an output moved away since it was made says so when opened', async () => {
     render(
-      <SessionResults
-        results={[
+      <SessionList
+        entries={[
           {
             id: 'a',
             fileType: 'gif',
@@ -408,7 +408,7 @@ describe('Frame-memory guard', () => {
     expect(invoked('run_export')[0]).toMatchObject({
       request: { acceptPaging: true },
     });
-    // The estimate is asked for the clip and settings Export would send.
+    // The estimate is asked for the source and settings Export would send.
     expect(invoked('estimate_export_memory').at(-1)).toMatchObject({
       request: { info: sourceInfo(), settings: { fileTypes: ['gif'] } },
     });

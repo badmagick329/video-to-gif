@@ -1,18 +1,18 @@
-// Copied from mgck's __tests__/discordgifs-trim.test.tsx. The trimmer takes its source's facts
+// Copied from mgck's __tests__/discordgifs-trim.test.tsx. The source column takes its source's facts
 // from the probe and its thumbnails from ffmpeg; simple mode's sticker checks and the ffmpeg.wasm
 // manager's command test stay in mgck.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 
-import VideoTrimmer, { type TrimmerSource } from '../VideoTrimmer';
-import { ClipTrim } from '../lib/types';
+import SourceColumn, { type PlayerSource } from '../SourceColumn';
+import { Selection } from '../lib/types';
 import { backend, resetTauri } from './tauri';
 
 vi.mock('@tauri-apps/api/core', async () => (await import('./tauri')).core);
 
 const frame = 1 / 30;
 
-const source: TrimmerSource = {
+const source: PlayerSource = {
   path: 'C:/videos/clip.mp4',
   src: 'asset://clip.mp4',
   duration: 60,
@@ -47,20 +47,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Renders the trimmer with real trim state, as the editor holds it. */
+/** Renders the source column with real trim state, as the editor holds it. */
 function Harness({
   initialTrim,
   disabled = false,
   onUnplayable = vi.fn(),
 }: {
-  initialTrim?: ClipTrim;
+  initialTrim?: Selection;
   disabled?: boolean;
   onUnplayable?: () => void;
 }) {
-  const [trim, setTrim] = useState<ClipTrim | undefined>(initialTrim);
+  const [trim, setTrim] = useState<Selection | undefined>(initialTrim);
   return (
     <>
-      <VideoTrimmer
+      <SourceColumn
         source={source}
         trim={trim}
         onCropChange={vi.fn()}
@@ -87,9 +87,9 @@ const type = (label: 'In' | 'Out', value: string) => {
   fireEvent.keyDown(field, { key: 'Enter' });
   return field;
 };
-/** The strip measures 600 px, so 10 px is one second of the 60-second clip. */
+/** The strip measures 600 px, so 10 px is one second of the 60-second source. */
 const strip = () => {
-  const element = screen.getByRole('group', { name: 'Trim timeline' });
+  const element = screen.getByRole('group', { name: 'Timeline track' });
   vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
     left: 0,
     width: 600,
@@ -131,7 +131,7 @@ test('typed times accept m:ss.cc or seconds, ignore invalid input and seek to th
   expect(start).toHaveValue('0:12.50');
 });
 
-test('typed times are clamped inside the clip with the start at least one frame before the end', () => {
+test('typed times are clamped inside the source with the start at least one frame before the end', () => {
   render(<Harness initialTrim={{ start: 10, end: 20 }} />);
   type('In', '0:30');
   let [start, end] = trimValues();
@@ -180,7 +180,7 @@ test('handles nudge by a frame, or a second with Shift, and never cross', () => 
   expect(end).toHaveAttribute('aria-valuetext', '1:00.00');
 });
 
-test('dragging the handles and the span edits the selection inside the clip', () => {
+test('dragging the handles and the span edits the selection inside the source', () => {
   const { container } = render(
     <Harness initialTrim={{ start: 10, end: 20 }} />
   );

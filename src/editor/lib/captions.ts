@@ -18,11 +18,11 @@ export type CaptionPosition = 'top' | 'bottom';
 
 /** Share of the output's width a line may fill before it shrinks. */
 const fitShare = 0.94;
-/** Gif Studio's floor, in output pixels, so a long line stays legible. */
+/** gif-studio's floor, in output pixels, so a long line stays legible. */
 const minimumPixels = 8;
 
 /**
- * Gif Studio switches a whole line to a CJK-capable system font as soon as it
+ * gif-studio switches a whole line to a CJK-capable system font as soon as it
  * holds anything beyond Latin and general punctuation (Korean, emoji), so a
  * mixed line never pairs Anton with a thinner fallback.
  */
@@ -74,7 +74,7 @@ export function captionBasePixels(output: Size, sizePercent: number): number {
 }
 
 /**
- * Gif Studio's fit (`capPx`): the line measured at the chosen size, plus a
+ * gif-studio's fit (`capPx`): the line measured at the chosen size, plus a
  * sixth of that size for the outline, must fit in 94% of the output's width;
  * a wider line shrinks in proportion, never below 8 px.
  */
@@ -93,9 +93,9 @@ export function fitCaptionPixels(
 
 /**
  * Draws the captions over whatever `context` holds. Sizes are fitted in
- * output pixels and then scaled to `canvas`, so the preview (a scaled-down
+ * output pixels and then scaled to `canvas`, so the output preview (a scaled-down
  * canvas) and the overlay image (a canvas at the output size) place and size
- * every line the same way. Outline and margin follow Gif Studio's `drawtext`:
+ * every line the same way. Outline and margin follow gif-studio's `drawtext`:
  * a border of px/12 each side and a margin of 0.3 × px.
  */
 export function drawCaptions(

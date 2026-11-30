@@ -1,4 +1,4 @@
-import { ClipCrop } from './types';
+import { Crop } from './types';
 import { Rotation, orientedSize } from './output-settings';
 import { Captions, drawCaptions } from './captions';
 
@@ -16,7 +16,7 @@ export type PreviewFit = 'contain' | 'cover';
  * source's frame, so a preview drawn from a proxy frames it alike.
  */
 export function cropSourceRect(
-  crop: ClipCrop | undefined,
+  crop: Crop | undefined,
   frame: Size
 ): SourceRect {
   const fraction = crop ?? { x: 0, y: 0, width: 1, height: 1 };

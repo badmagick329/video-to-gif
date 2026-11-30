@@ -1,5 +1,5 @@
 //! The open source's proxy lifecycle, driven through [`Previewer`] with the real ffmpeg on PATH
-//! and clips it generates at test time.
+//! and videos it generates at test time.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -130,8 +130,8 @@ fn hevc_mkv(dir: &Path) -> PathBuf {
     )
 }
 
-/// A 1080p H.264 clip long enough that its proxy is still building when a test interrupts it.
-fn long_clip(dir: &Path, name: &str) -> PathBuf {
+/// A 1080p H.264 source long enough that its proxy is still building when a test interrupts it.
+fn long_source(dir: &Path, name: &str) -> PathBuf {
     generate(
         dir,
         name,
@@ -152,8 +152,8 @@ fn long_clip(dir: &Path, name: &str) -> PathBuf {
 
 #[test]
 fn hevc_mkv_gets_a_playable_h264_proxy_as_long_as_the_source() {
-    let clips = TempDir::new().unwrap();
-    let source = hevc_mkv(clips.path());
+    let videos = TempDir::new().unwrap();
+    let source = hevc_mkv(videos.path());
     let source_probe = ffprobe(&source);
     let (_temp, _root, previewer) = previewer();
 
@@ -217,11 +217,11 @@ fn luma_at(file: &Path, at: f64) -> u8 {
 
 #[test]
 fn a_time_in_the_proxy_shows_the_same_frame_as_in_the_source() {
-    let clips = TempDir::new().unwrap();
+    let videos = TempDir::new().unwrap();
     // Frame n's brightness encodes n (limited-range luma 16 + 7n, read back full-range as about
     // 8.15n), and the file starts at 2.5 s rather than 0, as recordings cut from a stream do.
     let source = generate(
-        clips.path(),
+        videos.path(),
         "numbered.mkv",
         &[
             "-f",
@@ -268,9 +268,9 @@ fn a_time_in_the_proxy_shows_the_same_frame_as_in_the_source() {
 
 #[test]
 fn opening_another_source_cancels_a_running_build() {
-    let clips = TempDir::new().unwrap();
-    let first = long_clip(clips.path(), "first.mp4");
-    let second = clips.path().join("second.mp4");
+    let videos = TempDir::new().unwrap();
+    let first = long_source(videos.path(), "first.mp4");
+    let second = videos.path().join("second.mp4");
     std::fs::copy(&first, &second).unwrap();
     let (_temp, _root, previewer) = previewer();
     previewer.open(first.clone(), info(1920, 1080, 20.0, "hevc", false));
@@ -308,9 +308,9 @@ fn opening_another_source_cancels_a_running_build() {
 
 #[test]
 fn a_proxy_is_reused_while_its_source_stays_open_and_deleted_when_replaced() {
-    let clips = TempDir::new().unwrap();
-    let first = hevc_mkv(clips.path());
-    let second = clips.path().join("second.mkv");
+    let videos = TempDir::new().unwrap();
+    let first = hevc_mkv(videos.path());
+    let second = videos.path().join("second.mkv");
     std::fs::copy(&first, &second).unwrap();
     let (_temp, _root, previewer) = previewer();
     let first_info = info(1440, 1080, 2.0, "hevc", true);
@@ -335,8 +335,8 @@ fn a_proxy_is_reused_while_its_source_stays_open_and_deleted_when_replaced() {
 
 #[test]
 fn shutting_down_stops_the_build_and_leaves_no_temp_folder() {
-    let clips = TempDir::new().unwrap();
-    let source = long_clip(clips.path(), "long.mp4");
+    let videos = TempDir::new().unwrap();
+    let source = long_source(videos.path(), "long.mp4");
     let (_temp, root, previewer) = previewer();
     previewer.open(source.clone(), info(1920, 1080, 20.0, "hevc", false));
 
@@ -364,8 +364,8 @@ fn shutting_down_stops_the_build_and_leaves_no_temp_folder() {
 
 #[test]
 fn a_missing_ffmpeg_is_reported() {
-    let clips = TempDir::new().unwrap();
-    let source = clips.path().join("any.mkv");
+    let videos = TempDir::new().unwrap();
+    let source = videos.path().join("any.mkv");
     std::fs::write(&source, b"").unwrap();
     let (_temp, _root, previewer) = previewer();
     previewer.open(source.clone(), info(320, 240, 1.0, "hevc", false));
@@ -377,8 +377,8 @@ fn a_missing_ffmpeg_is_reported() {
 
 #[test]
 fn a_source_ffmpeg_cannot_read_fails_with_its_reason() {
-    let clips = TempDir::new().unwrap();
-    let source = clips.path().join("broken.mkv");
+    let videos = TempDir::new().unwrap();
+    let source = videos.path().join("broken.mkv");
     std::fs::write(&source, b"not a video").unwrap();
     let (_temp, _root, previewer) = previewer();
     previewer.open(source.clone(), info(320, 240, 1.0, "hevc", false));
@@ -392,9 +392,9 @@ fn a_source_ffmpeg_cannot_read_fails_with_its_reason() {
 
 #[test]
 fn thumbnails_are_a_strip_of_24_frames_72_high_kept_until_the_source_is_replaced() {
-    let clips = TempDir::new().unwrap();
-    let first = long_clip(clips.path(), "first.mp4");
-    let second = clips.path().join("second.mp4");
+    let videos = TempDir::new().unwrap();
+    let first = long_source(videos.path(), "first.mp4");
+    let second = videos.path().join("second.mp4");
     std::fs::copy(&first, &second).unwrap();
     let (_temp, _root, previewer) = previewer();
     previewer.open(first.clone(), info(1920, 1080, 20.0, "h264", false));
@@ -436,8 +436,8 @@ fn thumbnails_are_a_strip_of_24_frames_72_high_kept_until_the_source_is_replaced
 
 #[test]
 fn closing_the_source_mid_build_stops_ffmpeg_and_leaves_no_proxy() {
-    let clips = TempDir::new().unwrap();
-    let source = long_clip(clips.path(), "long.mp4");
+    let videos = TempDir::new().unwrap();
+    let source = long_source(videos.path(), "long.mp4");
     let (_temp, _root, previewer) = previewer();
     previewer.open(source.clone(), info(1920, 1080, 20.0, "hevc", false));
 
@@ -475,8 +475,8 @@ fn closing_the_source_mid_build_stops_ffmpeg_and_leaves_no_proxy() {
 
 #[test]
 fn closing_the_source_deletes_its_proxy_and_thumbnails() {
-    let clips = TempDir::new().unwrap();
-    let source = hevc_mkv(clips.path());
+    let videos = TempDir::new().unwrap();
+    let source = hevc_mkv(videos.path());
     let (_temp, _root, previewer) = previewer();
     previewer.open(source.clone(), info(1440, 1080, 2.0, "hevc", true));
     let proxy = previewer.proxy(&source, ffmpeg_path, |_| {}).unwrap();
@@ -497,9 +497,9 @@ fn closing_the_source_deletes_its_proxy_and_thumbnails() {
 
 #[test]
 fn closing_a_source_that_is_not_open_leaves_the_open_one_alone() {
-    let clips = TempDir::new().unwrap();
-    let open = hevc_mkv(clips.path());
-    let replaced = clips.path().join("replaced.mkv");
+    let videos = TempDir::new().unwrap();
+    let open = hevc_mkv(videos.path());
+    let replaced = videos.path().join("replaced.mkv");
     std::fs::copy(&open, &replaced).unwrap();
     let (_temp, _root, previewer) = previewer();
     previewer.open(open.clone(), info(1440, 1080, 2.0, "hevc", true));
@@ -514,7 +514,7 @@ fn closing_a_source_that_is_not_open_leaves_the_open_one_alone() {
 
 /// Grey frames whose brightness counts the frame modulo 25: frame n has luma 16 + 8 (n mod 25),
 /// at 10 fps for 20 s, lossless, so a thumbnail says which frame it shows.
-fn counting_clip(dir: &Path) -> PathBuf {
+fn counting_source(dir: &Path) -> PathBuf {
     generate(
         dir,
         "counting.mkv",
@@ -541,15 +541,15 @@ fn grey(file: &Path) -> f64 {
     output.stdout.iter().map(|&v| f64::from(v)).sum::<f64>() / output.stdout.len() as f64
 }
 
-/// The grey [`counting_clip`]'s frame `n` decodes to: its luma expanded from video range.
+/// The grey [`counting_source`]'s frame `n` decodes to: its luma expanded from video range.
 fn counted(n: u32) -> f64 {
     f64::from(8 * (n % 25)) * 255.0 / 219.0
 }
 
 #[test]
 fn a_range_strip_shows_the_frame_at_each_slice_middle_and_only_the_latest_are_kept() {
-    let clips = TempDir::new().unwrap();
-    let source = counting_clip(clips.path());
+    let videos = TempDir::new().unwrap();
+    let source = counting_source(videos.path());
     let (_temp, _root, previewer) = previewer();
     previewer.open(source.clone(), info(128, 72, 20.0, "ffv1", false));
     let whole = previewer.thumbnails(&source, None, ffmpeg_path).unwrap();
@@ -610,22 +610,22 @@ fn a_range_strip_shows_the_frame_at_each_slice_middle_and_only_the_latest_are_ke
 /// ffmpeg and ffprobe on PATH:
 ///
 /// ```text
-/// VTG_LONG_CLIP="C:\long.mp4" cargo test --release range_strips_on_a_long_recording -- --ignored --nocapture
+/// VTG_LONG_SOURCE="C:\long.mp4" cargo test --release range_strips_on_a_long_recording -- --ignored --nocapture
 /// ```
 #[test]
-#[ignore = "needs a long recording in VTG_LONG_CLIP; run by hand"]
+#[ignore = "needs a long recording in VTG_LONG_SOURCE; run by hand"]
 fn range_strips_on_a_long_recording() {
-    let clip = PathBuf::from(std::env::var("VTG_LONG_CLIP").expect("set VTG_LONG_CLIP"));
-    let info = crate::probe::infrastructure::ffprobe::probe(&ffprobe_path(), &clip).unwrap();
+    let source = PathBuf::from(std::env::var("VTG_LONG_SOURCE").expect("set VTG_LONG_SOURCE"));
+    let info = crate::probe::infrastructure::ffprobe::probe(&ffprobe_path(), &source).unwrap();
     assert!(
         info.duration > 30.0 * 60.0,
-        "the clip must run past 30 minutes"
+        "the source must run past 30 minutes"
     );
     let (_temp, _root, previewer) = previewer();
-    previewer.open(clip.clone(), info.clone());
+    previewer.open(source.clone(), info.clone());
 
     let started = Instant::now();
-    let whole = previewer.thumbnails(&clip, None, ffmpeg_path).unwrap();
+    let whole = previewer.thumbnails(&source, None, ffmpeg_path).unwrap();
     println!(
         "whole {:.0} s: {:.2} s",
         info.duration,
@@ -645,7 +645,7 @@ fn range_strips_on_a_long_recording() {
         };
         let started = Instant::now();
         let strip = previewer
-            .thumbnails(&clip, Some(range), ffmpeg_path)
+            .thumbnails(&source, Some(range), ffmpeg_path)
             .unwrap();
         let took = started.elapsed().as_secs_f64();
         println!("range {length:.3} s: {took:.2} s");
@@ -661,14 +661,14 @@ fn range_strips_on_a_long_recording() {
         previous = Some(first);
         length /= 4.0;
     }
-    previewer.close(&clip);
+    previewer.close(&source);
 }
 
 #[test]
 fn a_strip_longer_than_90_seconds_seeks_a_keyframe_per_slice() {
-    let clips = TempDir::new().unwrap();
+    let videos = TempDir::new().unwrap();
     let source = generate(
-        clips.path(),
+        videos.path(),
         "two-minutes.mp4",
         &[
             "-f",
@@ -707,9 +707,9 @@ fn a_strip_longer_than_90_seconds_seeks_a_keyframe_per_slice() {
 fn slices_past_the_last_keyframe_show_that_keyframe() {
     // Keyframes at 0, 30, 60 and 90 s; the last six slice middles, 92.5 s to 117.5 s, follow
     // the last one, as in AV1 encodes that place keyframes only at scene cuts.
-    let clips = TempDir::new().unwrap();
+    let videos = TempDir::new().unwrap();
     let source = generate(
-        clips.path(),
+        videos.path(),
         "sparse-keyframes.mp4",
         &[
             "-f",

@@ -7,7 +7,7 @@ import OutputSettingsForm from './OutputSettingsForm';
 import type { MemoryEstimate } from '../ipc/export';
 import { hasAudio } from '../ipc/probe';
 import type { ExportNotice } from './useExport';
-import type { ExportJob } from './lib/export-run';
+import type { ExportRun } from './lib/export-run';
 import {
   commandEdits,
   exportRequest,
@@ -17,8 +17,8 @@ import {
 } from './useSizeEstimate';
 import CommandTab from './CommandTab';
 import { fileName, type OpenSource } from './useSource';
-import { useClipShortcuts } from './useClipShortcuts';
-import VideoTrimmer from './VideoTrimmer';
+import { useEditorShortcuts } from './useEditorShortcuts';
+import SourceColumn from './SourceColumn';
 import {
   PaneLabel,
   PlaceholderColumn,
@@ -40,11 +40,11 @@ import {
 } from './lib/output-settings';
 import type { Size } from './lib/output-preview';
 import {
-  ClipCrop,
-  ClipTrim,
+  Crop,
+  Selection,
   CommandOverrides,
   ExportRequest,
-  SessionResult,
+  SessionEntry,
 } from './lib/types';
 
 /**
@@ -63,35 +63,35 @@ export default function SourceEditor({
   overrides,
   onOverridesChange,
   gifskiFound,
-  results,
+  entries,
   memory,
   onSettingsChange,
   onTrimChange,
   onCropChange,
   onUnplayable,
-  job,
+  run,
   saveTo,
   onExport,
   onCancel,
 }: {
   source: OpenSource;
-  trim?: ClipTrim;
-  crop?: ClipCrop;
+  trim?: Selection;
+  crop?: Crop;
   settings: OutputSettings;
   /** The commands the user edited in the Command tab, which every request carries. */
   overrides: CommandOverrides;
   onOverridesChange: (overrides: CommandOverrides) => void;
   /** Whether the startup check found gifski, so the GIF encoder select offers it. */
   gifskiFound: boolean;
-  results: readonly SessionResult[];
+  entries: readonly SessionEntry[];
   /** The frame-memory estimate for this selection, crop and settings. */
   memory: MemoryEstimate | null;
   onSettingsChange: (settings: OutputSettings) => void;
-  onTrimChange: (trim: ClipTrim | undefined) => void;
-  onCropChange: (crop: ClipCrop | undefined) => void;
+  onTrimChange: (trim: Selection | undefined) => void;
+  onCropChange: (crop: Crop | undefined) => void;
   onUnplayable: () => void;
-  /** The running export, which may have started before this clip was opened. */
-  job: ExportJob | null;
+  /** The running export, which may have started before this source was opened. */
+  run: ExportRun | null;
   saveTo: SaveTo;
   /** Exports into `saveTo`'s folder; what it resolves with is shown under the button. */
   onExport: (
@@ -108,10 +108,10 @@ export default function SourceEditor({
     src: string;
     video: HTMLVideoElement;
   } | null>(null);
-  // Covers drawing the caption image, before the export (and so `job`) starts.
+  // Covers drawing the caption image, before the export (and so `run`) starts.
   const [preparing, setPreparing] = useState(false);
   const [notice, setNotice] = useState<ExportNotice | null>(null);
-  const converting = preparing || job !== null;
+  const exporting = preparing || run !== null;
   const { destination } = saveTo;
 
   const { path, info, preview } = source;
@@ -136,10 +136,10 @@ export default function SourceEditor({
     commands: commandEdits(overrides),
   };
   // Estimates are background work: they wait while the video plays or an export runs.
-  const estimates = useSizeEstimate(requestInput, playing || converting);
+  const estimates = useSizeEstimate(requestInput, playing || exporting);
   const paging = memory !== null && !memory.fits;
   const canExport =
-    !converting && settings.fileTypes.length > 0 && destination !== null;
+    !exporting && settings.fileTypes.length > 0 && destination !== null;
 
   const startExport = async () => {
     if (!canExport || !destination) return;
@@ -150,13 +150,13 @@ export default function SourceEditor({
     setPreparing(true);
     try {
       const request = await exportRequest(requestInput, fileTypes);
-      const exporting = onExport(
+      const outcome = onExport(
         { ...request, acceptPaging: paging },
         destination.folder,
         readyEstimates(estimates)
       );
       setPreparing(false);
-      setNotice(await exporting);
+      setNotice(await outcome);
     } catch (error) {
       setNotice({
         text: 'Exporting failed.',
@@ -168,7 +168,7 @@ export default function SourceEditor({
     }
   };
 
-  useClipShortcuts(
+  useEditorShortcuts(
     { export: () => void startExport() },
     { enabled: canExport, scope: editor }
   );
@@ -202,7 +202,7 @@ export default function SourceEditor({
           />
           {settings.direction !== 'forward' && (
             <p className='absolute bottom-2 left-2 right-2 w-fit rounded bg-black/70 px-1.5 py-0.5 text-xs text-white'>
-              The preview plays forward.{' '}
+              The output preview plays forward.{' '}
               {settings.direction === 'reverse' ? 'Reverse' : 'Boomerang'} is
               applied when you export.
             </p>
@@ -227,13 +227,13 @@ export default function SourceEditor({
           />
         </PlaceholderColumn>
       ) : (
-        <VideoTrimmer
+        <SourceColumn
           // A proxy replacing the source starts the player afresh.
           key={preview.src}
           source={{ ...info, path, src: preview.src }}
           trim={trim}
           crop={crop}
-          disabled={converting}
+          disabled={exporting}
           card={editor}
           mode={mode}
           onModeChange={setMode}
@@ -249,8 +249,8 @@ export default function SourceEditor({
         />
       )}
       <Inspector
-        results={results}
-        job={job}
+        entries={entries}
+        run={run}
         onCancel={onCancel}
         command={
           destination && (
@@ -270,7 +270,7 @@ export default function SourceEditor({
         output={
           // A fieldset defaults to min-width: min-content, so without min-w-0
           // wide settings rows push past the column instead of shrinking.
-          <fieldset disabled={converting} className='min-w-0 disabled:opacity-60'>
+          <fieldset disabled={exporting} className='min-w-0 disabled:opacity-60'>
             <legend className='sr-only'>Output settings</legend>
             <OutputSettingsForm
               settings={settings}
@@ -292,8 +292,8 @@ export default function SourceEditor({
             playing={playing}
             memory={memory}
             saveTo={saveTo}
-            converting={converting}
-            job={job}
+            exporting={exporting}
+            run={run}
             notice={notice}
             onExport={() => void startExport()}
             onCancel={onCancel}

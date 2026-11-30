@@ -3,8 +3,8 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type { OutputSettings, FileType } from '../editor/lib/output-settings';
 import type {
-  ClipCrop,
-  ClipTrim,
+  Crop,
+  Selection,
   CommandEdit,
   ExportRequest,
 } from '../editor/lib/types';
@@ -49,8 +49,8 @@ export type ExportError =
 /** What decides an export's frames, for the memory estimate. */
 export type MemoryRequest = {
   info: SourceInfo;
-  trim?: ClipTrim;
-  crop?: ClipCrop;
+  trim?: Selection;
+  crop?: Crop;
   settings: OutputSettings;
   /** The request's edited commands; the file types they name are left out of the estimate. */
   commands: ExportRequest['commands'];

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import VideoCropper, { CropControls } from '../VideoCropper';
-import { ClipCrop } from '../lib/types';
+import { Crop } from '../lib/types';
 import {
   CropHandle,
   cropRatios,
@@ -19,7 +19,7 @@ const frames = [
 const handles: CropHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const epsilon = 1e-9;
 
-function expectInsideFrame(crop: ClipCrop) {
+function expectInsideFrame(crop: Crop) {
   expect(crop.x).toBeGreaterThanOrEqual(-epsilon);
   expect(crop.y).toBeGreaterThanOrEqual(-epsilon);
   expect(crop.x + crop.width).toBeLessThanOrEqual(1 + epsilon);
@@ -28,7 +28,7 @@ function expectInsideFrame(crop: ClipCrop) {
   expect(crop.height).toBeGreaterThan(0);
 }
 
-const pixelRatio = (crop: ClipCrop, frame: { width: number; height: number }) =>
+const pixelRatio = (crop: Crop, frame: { width: number; height: number }) =>
   (crop.width * frame.width) / (crop.height * frame.height);
 
 describe.each(frames)('on a $width × $height frame', (frame) => {
@@ -147,7 +147,7 @@ test('free resizing moves only the dragged sides and clamps at frame edges', () 
 
 /** The viewer's crop controls over its cropper, sharing the chosen ratio as the viewer does. */
 function Harness({ disabled = false }: { disabled?: boolean }) {
-  const [crop, setCrop] = useState<ClipCrop>();
+  const [crop, setCrop] = useState<Crop>();
   const [ratio, setRatio] = useState<number | null>(null);
   const dimensions = { width: 640, height: 360 };
   return (

@@ -3,7 +3,7 @@
  * zooming and scrolling move it, and where the ruler's ticks fall. Pure, so the dock's maths is
  * tested without layout.
  */
-import { formatClipTime } from './trim';
+import { formatTime } from './trim';
 
 /** The visible part of the source's timeline: `span` seconds from `start`. */
 export type TimelineView = { start: number; span: number };
@@ -24,7 +24,7 @@ const minorSpacing = 8;
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-/** The narrowest span the dock zooms to: `deepestZoomFrames` frames, or the whole clip. */
+/** The narrowest span the dock zooms to: `deepestZoomFrames` frames, or the whole source. */
 export function shortestSpan(total: number, frameSeconds: number) {
   return Math.min(total, deepestZoomFrames * frameSeconds);
 }
@@ -33,7 +33,7 @@ export function wholeView(total: number): TimelineView {
   return { start: 0, span: total };
 }
 
-/** Keeps the span between the deepest zoom and the whole clip, and the view inside the clip. */
+/** Keeps the span between the deepest zoom and the whole source, and the view inside the source. */
 export function clampView(
   view: TimelineView,
   total: number,
@@ -72,8 +72,8 @@ export function zoomTo(
 }
 
 /**
- * The zoom slider's position for a span, from 0 (whole clip) to 1 (deepest), on a log scale so
- * each step of the slider zooms by the same factor, on a 10 s clip or a 2 h one.
+ * The zoom slider's position for a span, from 0 (whole source) to 1 (deepest), on a log scale so
+ * each step of the slider zooms by the same factor, on a 10 s source or a 2 h one.
  */
 export function zoomLevel(span: number, total: number, frameSeconds: number) {
   const shortest = shortestSpan(total, frameSeconds);
@@ -90,7 +90,7 @@ export function spanAtLevel(
   return total * Math.pow(shortest / total, clamp(level, 0, 1));
 }
 
-/** Moves the view by `seconds`, stopping at the clip's edges. */
+/** Moves the view by `seconds`, stopping at the source's edges. */
 export function panBy(
   view: TimelineView,
   seconds: number,
@@ -150,7 +150,7 @@ function divides(step: number, outer: number) {
 
 /** `m:ss` (or `h:mm:ss` from an hour) for whole-second ticks, `m:ss.cc` for finer ones. */
 export function formatRulerTime(seconds: number, step: number) {
-  if (step < 1) return formatClipTime(seconds);
+  if (step < 1) return formatTime(seconds);
   const whole = Math.round(seconds);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor((whole % 3600) / 60);

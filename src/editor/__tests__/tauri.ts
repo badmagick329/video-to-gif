@@ -144,7 +144,7 @@ export const proxyPath = 'C:\\Temp\\video-to-gif\\session-1\\proxy-1.mp4';
  * A backend with one openable source: played directly, or through a proxy of `proxySize`.
  * Thumbnails never arrive unless a test supplies them.
  */
-export function clipBackend(
+export function sourceBackend(
   info: SourceInfo,
   preview: 'source' | 'proxy' = 'source'
 ) {
@@ -170,9 +170,9 @@ export const memoryFits = {
 
 /**
  * Drops `path` on the window and gives the player a decoded frame of `frame` pixels, which is
- * the proxy's size when the clip plays through one. jsdom never decodes video.
+ * the proxy's size when the source plays through one. jsdom never decodes video.
  */
-export async function openClip(
+export async function dropSource(
   path: string,
   frame: { width: number; height: number }
 ) {
@@ -188,7 +188,7 @@ export async function openClip(
   return video;
 }
 
-/** The 2D context jsdom lacks, recording draws; WebGL is absent, so previews take the 2D route. */
+/** The 2D context jsdom lacks, recording draws; WebGL is absent, so output previews take the 2D route. */
 export function mock2dCanvas(drawImage = vi.fn()) {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((
     type: string

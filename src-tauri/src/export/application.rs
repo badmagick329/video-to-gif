@@ -188,7 +188,7 @@ pub fn run(
 ) -> Result<Vec<ExportOutput>, ExportError> {
     // File types running an edited command are left out: what they hold is the user's to judge.
     let estimate = MemoryEstimate::new(&plan.guarded_selection(), env.available_memory);
-    // The guard warns rather than blocks: the UI shows the warning and Convert anyway sends the
+    // The guard warns rather than blocks: the UI shows the warning and Export anyway sends the
     // acceptance. A request without it is refused, so no caller pages the machine by accident.
     if !estimate.fits && !plan.accept_paging {
         return Err(ExportError::NotEnoughMemory {

@@ -10,9 +10,9 @@ import {
 } from '../ipc/export';
 import { fileUrl } from '../ipc/preview';
 import { fileName } from './useSource';
-import type { ExportJob } from './lib/export-run';
+import type { ExportRun } from './lib/export-run';
 import { fileTypeInfo, formatBytes, type FileType } from './lib/output-settings';
-import type { ExportRequest, SessionResult } from './lib/types';
+import type { ExportRequest, SessionEntry } from './lib/types';
 
 /** What the editor says under Export when a run ends or cannot start. */
 export type ExportNotice = {
@@ -22,10 +22,10 @@ export type ExportNotice = {
   failed: boolean;
 };
 
-let resultId = 0;
+let entryId = 0;
 
-function toResult(output: ExportOutput): SessionResult | null {
-  const id = `result-${++resultId}`;
+function toEntry(output: ExportOutput): SessionEntry | null {
+  const id = `entry-${++entryId}`;
   switch (output.status) {
     case 'done':
       return {
@@ -116,11 +116,11 @@ export function startFailure(error: unknown): ExportNotice {
 
 /**
  * Runs exports through Rust's `run_export` and keeps what they made for the session. It lives
- * with the editor's page rather than one clip's editor, so results outlast the clip.
+ * with the editor's page rather than one source's editor, so the session list outlasts the source.
  */
 export function useExport() {
-  const [job, setJob] = useState<ExportJob | null>(null);
-  const [results, setResults] = useState<SessionResult[]>([]);
+  const [run, setRun] = useState<ExportRun | null>(null);
+  const [entries, setEntries] = useState<SessionEntry[]>([]);
   // The running export's settled file types; null between runs, when events are stale.
   const running = useRef<Set<FileType> | null>(null);
 
@@ -128,17 +128,17 @@ export function useExport() {
     const settled = running.current;
     if (!settled || settled.has(output.fileType)) return;
     settled.add(output.fileType);
-    const result = toResult(output);
+    const entry = toEntry(output);
     // Newest first, as the Exports tab lists them.
-    if (result) setResults((current) => [result, ...current]);
-    setJob((current) => {
+    if (entry) setEntries((current) => [entry, ...current]);
+    setRun((current) => {
       if (!current) return current;
-      const job = { ...current, settled: { ...current.settled, [output.fileType]: output } };
+      const run = { ...current, settled: { ...current.settled, [output.fileType]: output } };
       // The next file type starts now; its first progress event may come a moment later.
-      const next = job.fileTypes.find((type) => !job.settled[type]);
-      return next && next !== job.fileType
-        ? { ...job, fileType: next, done: 0, fileTypeStartedAt: Date.now() }
-        : job;
+      const next = run.fileTypes.find((type) => !run.settled[type]);
+      return next && next !== run.fileType
+        ? { ...run, fileType: next, done: 0, fileTypeStartedAt: Date.now() }
+        : run;
     });
   }, []);
 
@@ -149,7 +149,7 @@ export function useExport() {
       onExportProgress(({ fileType, progress }) => {
         // Between runs events are stale; a settled file type's are late.
         if (!running.current || running.current.has(fileType)) return;
-        setJob((current) => {
+        setRun((current) => {
           if (!current) return current;
           if (fileType === current.fileType) return { ...current, done: progress };
           return { ...current, fileType, done: progress, fileTypeStartedAt: Date.now() };
@@ -171,7 +171,7 @@ export function useExport() {
       const fileTypes = request.settings.fileTypes;
       running.current = new Set();
       const now = Date.now();
-      setJob({
+      setRun({
         fileTypes,
         // Export is disabled with no file type ticked, so there is a first one.
         fileType: fileTypes[0]!,
@@ -191,17 +191,17 @@ export function useExport() {
         return startFailure(error);
       } finally {
         running.current = null;
-        setJob(null);
+        setRun(null);
       }
     },
     [settle]
   );
 
   const cancel = useCallback(() => {
-    setJob((current) => current && { ...current, cancelling: true });
+    setRun((current) => current && { ...current, cancelling: true });
     // Rust settles the run's remaining outputs as cancelled and start() reports it.
     void cancelExport();
   }, []);
 
-  return { job, results, start, cancel };
+  return { run, entries, start, cancel };
 }

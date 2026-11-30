@@ -10,7 +10,7 @@ import {
   OutputSettings,
   croppedSourceSize,
   defaultOutputSettings,
-  forNewClip,
+  forNewSource,
   frameCount,
   outputSeconds,
   outputSize,
@@ -21,10 +21,10 @@ import {
 } from '../lib/output-settings';
 import { renderSourceEditor } from './harness';
 import {
-  clipBackend,
+  sourceBackend,
   drop,
   mock2dCanvas,
-  openClip,
+  dropSource,
   estimatedSize,
   exportButton,
   outputSize as details,
@@ -58,11 +58,11 @@ const press = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }));
 const runExport = () => act(async () => fireEvent.click(exportButton()));
 
-/** Opens a 4-second 1280 × 720 clip with sound, played directly or through a 640 × 360 proxy. */
+/** Opens a 4-second 1280 × 720 source with sound, played directly or through a 640 × 360 proxy. */
 async function openEditor(preview: 'source' | 'proxy' = 'source') {
-  clipBackend(sourceInfo(), preview);
+  sourceBackend(sourceInfo(), preview);
   const view = await renderWithListeners(<Editor tools={toolsFound} />);
-  await openClip(
+  await dropSource(
     'C:/videos/one.mp4',
     preview === 'proxy' ? { width: 640, height: 360 } : { width: 1280, height: 720 }
   );
@@ -70,7 +70,7 @@ async function openEditor(preview: 'source' | 'proxy' = 'source') {
 }
 
 describe('Output settings', () => {
-  test('holds one clip: opening another replaces it', async () => {
+  test('holds one source: opening another replaces it', async () => {
     await openEditor();
     expect(screen.getByRole('button', { name: 'Close one.mp4' })).toBeInTheDocument();
     await drop('C:/videos/two.mp4');
@@ -84,8 +84,8 @@ describe('Output settings', () => {
   test('exports the ticked file types, with This session empty until something is made', async () => {
     const { request } = renderSourceEditor({ info: sourceInfo() });
     fireEvent.click(screen.getByRole('tab', { name: /^Exports/ }));
-    const results = screen.getByRole('region', { name: 'This session' });
-    expect(within(results).getByText(/Nothing yet/)).toBeInTheDocument();
+    const sessionList = screen.getByRole('region', { name: 'This session' });
+    expect(within(sessionList).getByText(/Nothing yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Output' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'MP4' }));
@@ -116,7 +116,7 @@ describe('Output settings', () => {
     expect(screen.getByLabelText('Move crop')).toBeInTheDocument();
     expect(screen.getByRole('figure', { name: 'Output preview' })).toBeInTheDocument();
 
-    // Output keeps the source's video mounted, since the preview draws from it.
+    // Output keeps the source's video mounted, since the output preview draws from it.
     press('Output');
     expect(screen.getByRole('figure', { name: 'Output preview' })).toBeInTheDocument();
     expect(view.container.querySelector('video')).toBeInTheDocument();
@@ -139,7 +139,7 @@ describe('Output settings', () => {
 describe.each(['source', 'proxy'] as const)(
   'Rotate, flip, speed and direction, playing the %s',
   (preview) => {
-    test('a quarter turn swaps the output size, the preview and the crop readout', async () => {
+    test('a quarter turn swaps the output size, the output preview and the crop readout', async () => {
       await openEditor(preview);
       expect(details()).toHaveTextContent('480 × 270');
       const drawing = screen.getByRole('img', { name: 'Output preview drawing' });
@@ -150,7 +150,7 @@ describe.each(['source', 'proxy'] as const)(
       expect(screen.getByText('Turned 90°')).toBeInTheDocument();
       expect([drawing.style.width, drawing.style.height]).toEqual(['291px', '518px']);
 
-      // 16:9 is picked in output pixels, so on the turned clip the box is a
+      // 16:9 is picked in output pixels, so on the turned source the box is a
       // 405 × 720 strip of the source and reads as 720 × 405.
       press('16:9');
       expect(screen.getByText('Source · crop 720 × 405')).toBeInTheDocument();
@@ -188,7 +188,7 @@ describe.each(['source', 'proxy'] as const)(
       expect(screen.getByText('Source · full frame, drag a corner to crop')).toBeInTheDocument();
     });
 
-    test('the preview labels what it cannot play, and plays at the chosen speed', async () => {
+    test('the output preview labels what it cannot play, and plays at the chosen speed', async () => {
       const { container } = await openEditor(preview);
       press('Rotate right');
       press('Flip ↔');
@@ -199,12 +199,12 @@ describe.each(['source', 'proxy'] as const)(
 
       expect(screen.getByRole('button', { name: 'Flip ↔' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: 'Boomerang' })).toHaveAttribute('aria-pressed', 'true');
-      // The editor plays at the chosen speed, so the live preview does too.
+      // The editor plays at the chosen speed, so the output preview does too.
       expect(container.querySelector('video')!.playbackRate).toBe(2);
       const figure = screen.getByRole('figure', { name: 'Output preview' });
       expect(figure).toHaveTextContent('Output · 480 × 854 · 15 fps · plays at 2×');
       expect(figure).toHaveTextContent(
-        'The preview plays forward. Boomerang is applied when you export.'
+        'The output preview plays forward. Boomerang is applied when you export.'
       );
       // A 4 s selection at 2× is 2 s, played there and back.
       expect(estimatedSize()).toHaveTextContent('60 frames · 4.0 s');
@@ -228,7 +228,7 @@ describe.each(['source', 'proxy'] as const)(
       ).toBeInTheDocument();
     });
 
-    test('a new clip starts upright and forward, keeping the speed', async () => {
+    test('a new source starts upright and forward, keeping the speed', async () => {
       await openEditor(preview);
       press('Rotate right');
       press('Flip ↕');
@@ -332,9 +332,9 @@ describe('rotate, flip, speed and direction numbers', () => {
     expect(outputSeconds(4, { speed: 0.5, direction: 'reverse' })).toBe(8);
   });
 
-  test('a new clip starts upright, forward and uncaptioned but keeps speed and sizes', () => {
+  test('a new source starts upright, forward and uncaptioned but keeps speed and sizes', () => {
     expect(
-      forNewClip(
+      forNewSource(
         settings({
           rotation: 90,
           flipHorizontal: true,
@@ -361,7 +361,7 @@ describe('rotate, flip, speed and direction numbers', () => {
     expect(soundDropReason({ speed: 1, direction: 'boomerang' })).toBe('No sound in Boomerang.');
   });
 
-  test('speed steps are Gif Studio steps, 0.25× to 3×', () => {
+  test('speed steps are gif-studio steps, 0.25× to 3×', () => {
     expect(speedSteps).toEqual([0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]);
   });
 });
@@ -462,9 +462,9 @@ describe('GIF encoder', () => {
   });
 
   test('the choice carries over to the next video', async () => {
-    clipBackend(sourceInfo());
+    sourceBackend(sourceInfo());
     await renderWithListeners(<Editor tools={toolsWithGifski} />);
-    await openClip('C:/videos/one.mp4', { width: 1280, height: 720 });
+    await dropSource('C:/videos/one.mp4', { width: 1280, height: 720 });
     fireEvent.change(encoder(), { target: { value: 'gifski' } });
     await drop('C:/videos/two.mp4');
     await screen.findByRole('button', { name: 'Close two.mp4' });

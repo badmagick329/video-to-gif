@@ -1,6 +1,6 @@
 //! The ffmpeg arguments for one output, ported from mgck's `buildSinglePassCommand`
 //! (`single-pass-commands.ts`), `cropFilter` and `trimInput` (`ffmpeg-commands.ts`), which mgck in
-//! turn ported from Gif Studio's `buildFilter` and `ffArgs`.
+//! turn ported from gif-studio's `buildFilter` and `ffArgs`.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -152,7 +152,7 @@ enum Report {
     FramesAndTap,
 }
 
-/// One ffmpeg run per file type, in Gif Studio's filter order: crop, rotate, flips, speed, `fps`, a
+/// One ffmpeg run per file type, in gif-studio's filter order: crop, rotate, flips, speed, `fps`, a
 /// lanczos scale, captions, then direction. Cropping and dropping frames first leaves later filters
 /// as few pixels and frames as possible, and reversing last holds the smallest frames, since
 /// `reverse` keeps every one of them in memory. This is mgck's command, without progress reporting:
@@ -344,7 +344,7 @@ fn encoder(pass: &SinglePass<'_>, label: &str) -> (String, Vec<String>) {
         FileType::Gif if settings.piped_to_gifski(FileType::Gif) => {
             // gifski reads Y4M, which carries no RGB, so the frames go as 4:4:4 to keep every
             // pixel's colour. gifski decodes them as BT.709 limited range whatever the source was
-            // tagged, so they are converted to that first: an SD BT.601 clip came out redder
+            // tagged, so they are converted to that first: an SD BT.601 source came out redder
             // without it.
             let tail = format!(
                 "{direction},scale=out_color_matrix=bt709:out_range=tv,format=yuv444p[{label}]"
@@ -503,7 +503,7 @@ pub fn trim_input(input: &Path, trim: Option<InputTrim>) -> Vec<OsString> {
 }
 
 /// Composites the caption image (input `index`) after the scale, so it lands on output pixels the way
-/// the preview draws it, and after the turn and flips, so it stays upright. A single image
+/// the output preview draws it, and after the turn and flips, so it stays upright. A single image
 /// repeats over every frame (overlay's default `eof_action=repeat`); centring it rather than
 /// pinning it at 0:0 keeps a one-row rounding difference from shifting a caption off the edge. An
 /// ffmpeg GIF composites in RGB, which its palette needs anyway, and a gifski GIF in 4:4:4, which

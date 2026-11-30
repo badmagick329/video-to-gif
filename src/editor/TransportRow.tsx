@@ -9,7 +9,7 @@ import {
   LuVolume2,
   LuVolumeX,
 } from 'react-icons/lu';
-import { formatClipTime } from './lib/trim';
+import { formatTime } from './lib/trim';
 
 const iconButton =
   'grid h-[30px] w-[30px] place-items-center rounded-md text-fg-label hover:bg-hover hover:text-white aria-pressed:text-accent-soft disabled:cursor-not-allowed disabled:opacity-50';
@@ -18,7 +18,7 @@ const iconButton =
  * The viewer's transport row, under the stage. Replaces the native controls so the video surface
  * stays free for the crop box.
  */
-export default function ClipTransport({
+export default function TransportRow({
   playing,
   currentTime,
   total,
@@ -89,8 +89,8 @@ export default function ClipTransport({
         <LuSkipForward aria-hidden className='h-4 w-4' />
       </button>
       <p className='ml-2.5 font-mono text-base tabular-nums'>
-        {formatClipTime(currentTime)}{' '}
-        <span className='text-dim'>/ {formatClipTime(total)}</span>
+        {formatTime(currentTime)}{' '}
+        <span className='text-dim'>/ {formatTime(total)}</span>
       </p>
       <span className='flex-1' />
       <button

@@ -1,6 +1,6 @@
 import { KeyboardEvent, PointerEvent, useRef } from 'react';
 import {
-  formatClipTime,
+  formatTime,
   moveSelection,
   setSelectionEnd,
   setSelectionStart,
@@ -197,7 +197,7 @@ export default function TimelineTrack({
     'aria-valuenow': Number(
       (part === 'start' ? start : part === 'end' ? end : currentTime).toFixed(2)
     ),
-    'aria-valuetext': formatClipTime(
+    'aria-valuetext': formatTime(
       part === 'start' ? start : part === 'end' ? end : currentTime
     ),
     'data-part': part,
@@ -235,7 +235,7 @@ export default function TimelineTrack({
     <div
       ref={surface}
       role='group'
-      aria-label='Trim timeline'
+      aria-label='Timeline track'
       className={`relative touch-none select-none ${disabled ? 'cursor-not-allowed' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

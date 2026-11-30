@@ -1,4 +1,4 @@
-//! Probing clips that the real ffmpeg on PATH generates at test time (no media is committed),
+//! Probing sources that the real ffmpeg on PATH generates at test time (no media is committed),
 //! plus validation cases that only hand-written ffprobe output can produce.
 
 use std::path::{Path, PathBuf};
@@ -52,8 +52,8 @@ fn probe_ok(file: &Path) -> SourceInfo {
     probe(&tools().1, file).unwrap_or_else(|err| panic!("probe failed: {err}"))
 }
 
-/// The fields every generated clip shares: 320x240 coded, 10 fps, about one second.
-fn assert_clip(
+/// The fields every generated source shares: 320x240 coded, 10 fps, about one second.
+fn assert_source(
     info: &SourceInfo,
     size: (u32, u32),
     codec: &str,
@@ -78,29 +78,29 @@ fn with_audio<'a>(codec_args: &[&'a str]) -> Vec<&'a str> {
 #[test]
 fn h264_mp4() {
     let dir = TempDir::new().unwrap();
-    let clip = ffmpeg(
+    let source = ffmpeg(
         &dir,
         "h264.mp4",
         &with_audio(&["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]),
     );
-    assert_clip(&probe_ok(&clip), (320, 240), "h264", "mp4", Some("aac"));
+    assert_source(&probe_ok(&source), (320, 240), "h264", "mp4", Some("aac"));
 }
 
 #[test]
 fn av1_mp4() {
     let dir = TempDir::new().unwrap();
-    let clip = ffmpeg(
+    let source = ffmpeg(
         &dir,
         "av1.mp4",
         &with_audio(&["-c:v", "libsvtav1", "-preset", "12", "-c:a", "aac"]),
     );
-    assert_clip(&probe_ok(&clip), (320, 240), "av1", "mp4", Some("aac"));
+    assert_source(&probe_ok(&source), (320, 240), "av1", "mp4", Some("aac"));
 }
 
 #[test]
 fn hevc_mkv() {
     let dir = TempDir::new().unwrap();
-    let clip = ffmpeg(
+    let source = ffmpeg(
         &dir,
         "hevc.mkv",
         &with_audio(&[
@@ -114,8 +114,8 @@ fn hevc_mkv() {
             "aac",
         ]),
     );
-    assert_clip(
-        &probe_ok(&clip),
+    assert_source(
+        &probe_ok(&source),
         (320, 240),
         "hevc",
         "matroska",
@@ -126,7 +126,7 @@ fn hevc_mkv() {
 #[test]
 fn vp9_webm() {
     let dir = TempDir::new().unwrap();
-    let clip = ffmpeg(
+    let source = ffmpeg(
         &dir,
         "vp9.webm",
         &with_audio(&[
@@ -140,15 +140,15 @@ fn vp9_webm() {
             "libopus",
         ]),
     );
-    assert_clip(&probe_ok(&clip), (320, 240), "vp9", "webm", Some("opus"));
+    assert_source(&probe_ok(&source), (320, 240), "vp9", "webm", Some("opus"));
 }
 
 #[test]
-fn clip_without_audio() {
+fn source_without_audio() {
     let dir = TempDir::new().unwrap();
     let args = [&VIDEO[..], &["-c:v", "libx264", "-pix_fmt", "yuv420p"]].concat();
-    let clip = ffmpeg(&dir, "silent.mp4", &args);
-    assert_clip(&probe_ok(&clip), (320, 240), "h264", "mp4", None);
+    let source = ffmpeg(&dir, "silent.mp4", &args);
+    assert_source(&probe_ok(&source), (320, 240), "h264", "mp4", None);
 }
 
 /// The audio codec decides direct play, so each one the allowlist names, and one it rejects, is
@@ -164,12 +164,18 @@ fn audio_codec_is_the_first_audio_streams() {
         ("opus.mp4", "libopus", "opus", "mp4"),
         ("ac3.mp4", "ac3", "ac3", "mp4"),
     ] {
-        let clip = ffmpeg(
+        let source = ffmpeg(
             &dir,
             name,
             &with_audio(&[&h264[..], &["-c:a", encoder]].concat()),
         );
-        assert_clip(&probe_ok(&clip), (320, 240), "h264", container, Some(codec));
+        assert_source(
+            &probe_ok(&source),
+            (320, 240),
+            "h264",
+            container,
+            Some(codec),
+        );
     }
 
     // Two audio tracks: the first is the one the player and the proxy use.
@@ -182,8 +188,8 @@ fn audio_codec_is_the_first_audio_streams() {
         &["-c:a:0", "ac3", "-c:a:1", "aac", "-shortest"],
     ]
     .concat();
-    let clip = ffmpeg(&dir, "two-tracks.mp4", &args);
-    assert_clip(&probe_ok(&clip), (320, 240), "h264", "mp4", Some("ac3"));
+    let source = ffmpeg(&dir, "two-tracks.mp4", &args);
+    assert_source(&probe_ok(&source), (320, 240), "h264", "mp4", Some("ac3"));
 }
 
 #[test]
@@ -209,16 +215,16 @@ fn quarter_turn_rotation_swaps_the_displayed_size() {
         "rotated.mp4",
         &["-display_rotation", "90", "-i", upright, "-c", "copy"],
     );
-    assert_clip(&probe_ok(&rotated), (240, 320), "h264", "mp4", None);
+    assert_source(&probe_ok(&rotated), (240, 320), "h264", "mp4", None);
 }
 
 #[test]
 fn audio_only_file_has_no_video_stream() {
     let dir = TempDir::new().unwrap();
     let args = [&AUDIO[..], &["-c:a", "aac"]].concat();
-    let clip = ffmpeg(&dir, "tone.m4a", &args);
+    let source = ffmpeg(&dir, "tone.m4a", &args);
     assert!(matches!(
-        probe(&tools().1, &clip),
+        probe(&tools().1, &source),
         Err(ProbeError::NoVideoStream { .. })
     ));
 }

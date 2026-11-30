@@ -1,11 +1,11 @@
-//! The size estimate's accuracy and speed on real footage: for each clip named in
-//! `VTG_ESTIMATE_CLIPS` (paths separated by `|`), estimates GIF, WebP and MP4 for 5 s and 20 s
+//! The size estimate's accuracy and speed on real footage: for each source named in
+//! `VTG_ESTIMATE_SOURCES` (paths separated by `|`), estimates GIF, WebP and MP4 for 5 s and 20 s
 //! selections at 480 px/15 fps and 640 px/24 fps, plus one Reverse and one Boomerang case on the
-//! first clip, then exports each and prints estimate against export with the estimate's wall time.
+//! first source, then exports each and prints estimate against export with the estimate's wall time.
 //! Run it by hand, ffmpeg and ffprobe on PATH:
 //!
 //! ```text
-//! VTG_ESTIMATE_CLIPS="C:\a.mp4|C:\b.mov" cargo test --release estimate_accuracy -- --ignored --nocapture
+//! VTG_ESTIMATE_SOURCES="C:\a.mp4|C:\b.mov" cargo test --release estimate_accuracy -- --ignored --nocapture
 //! ```
 //!
 //! `VTG_ESTIMATE_TYPES=gif,mp4` narrows the file types, `VTG_ESTIMATE_NO_EXPORT=1` times the
@@ -13,7 +13,7 @@
 //! (on PATH). Each exported GIF is also checked: its decoded frames against the frames the export
 //! encodes, its size, and its loop count (forever).
 //!
-//! It lives in the shell, beside `lib.rs`, because it needs two slices: `probe` reads each clip's
+//! It lives in the shell, beside `lib.rs`, because it needs two slices: `probe` reads each source's
 //! source info the way the editor does, and `export` estimates and exports.
 
 use std::path::{Path, PathBuf};
@@ -43,24 +43,24 @@ struct Case {
 }
 
 #[test]
-#[ignore = "needs real clips in VTG_ESTIMATE_CLIPS; run by hand"]
+#[ignore = "needs real sources in VTG_ESTIMATE_SOURCES; run by hand"]
 fn estimate_accuracy() {
-    let clips = std::env::var("VTG_ESTIMATE_CLIPS").expect("set VTG_ESTIMATE_CLIPS");
+    let sources = std::env::var("VTG_ESTIMATE_SOURCES").expect("set VTG_ESTIMATE_SOURCES");
     let tools = SearchPath::from_env().locate_tools();
     let ffmpeg = tools.ffmpeg.expect("ffmpeg on PATH");
     let ffprobe_path = tools.ffprobe.expect("ffprobe on PATH");
     println!(
-        "clip | selection | settings | type | estimate | export | error | settled after s | GIF frames, size, loop"
+        "source | selection | settings | type | estimate | export | error | settled after s | GIF frames, size, loop"
     );
-    for (index, clip) in clips.split('|').map(PathBuf::from).enumerate() {
-        let info = ffprobe::probe(&ffprobe_path, &clip).expect("clip probes");
+    for (index, source) in sources.split('|').map(PathBuf::from).enumerate() {
+        let info = ffprobe::probe(&ffprobe_path, &source).expect("source probes");
         for case in cases(&info, index == 0) {
-            compare(&ffmpeg, &ffprobe_path, &clip, &info, &case);
+            compare(&ffmpeg, &ffprobe_path, &source, &info, &case);
         }
     }
 }
 
-/// 5 s and 20 s selections starting 30% in (or the whole clip, when shorter), at two settings;
+/// 5 s and 20 s selections starting 30% in (or the whole source, when shorter), at two settings;
 /// Reverse and Boomerang at 480/15 on 5 s.
 fn cases(info: &SourceInfo, with_directions: bool) -> Vec<Case> {
     let mut cases = Vec::new();
@@ -95,14 +95,14 @@ fn cases(info: &SourceInfo, with_directions: bool) -> Vec<Case> {
     cases
 }
 
-fn request(clip: &Path, info: &SourceInfo, case: &Case) -> ExportRequest {
+fn request(source: &Path, info: &SourceInfo, case: &Case) -> ExportRequest {
     let file_types: Vec<String> = std::env::var("VTG_ESTIMATE_TYPES")
         .unwrap_or_else(|_| "gif,webp,mp4".to_owned())
         .split(',')
         .map(str::to_owned)
         .collect();
     serde_json::from_value(json!({
-        "path": clip,
+        "path": source,
         "info": info,
         "trim": { "start": case.start, "end": case.end },
         "settings": {
@@ -118,7 +118,7 @@ fn request(clip: &Path, info: &SourceInfo, case: &Case) -> ExportRequest {
     .unwrap()
 }
 
-fn compare(ffmpeg: &Path, ffprobe_path: &Path, clip: &Path, info: &SourceInfo, case: &Case) {
+fn compare(ffmpeg: &Path, ffprobe_path: &Path, source: &Path, info: &SourceInfo, case: &Case) {
     let gifski = SearchPath::from_env().find("gifski");
     let work = TempDir::new().unwrap();
     let destination = TempDir::new().unwrap();
@@ -128,7 +128,7 @@ fn compare(ffmpeg: &Path, ffprobe_path: &Path, clip: &Path, info: &SourceInfo, c
         work_dir: work.path(),
         available_memory: memory::available_bytes(),
     };
-    let plan = request(clip, info, case)
+    let plan = request(source, info, case)
         .validate(work.path().to_owned())
         .unwrap();
     let started = Instant::now();
@@ -152,7 +152,7 @@ fn compare(ffmpeg: &Path, ffprobe_path: &Path, clip: &Path, info: &SourceInfo, c
             .map_or(f64::NAN, |(_, seconds)| *seconds)
     };
 
-    let plan = request(clip, info, case)
+    let plan = request(source, info, case)
         .validate(destination.path().to_owned())
         .unwrap();
     let outputs = if std::env::var_os("VTG_ESTIMATE_NO_EXPORT").is_some() {
@@ -161,7 +161,7 @@ fn compare(ffmpeg: &Path, ffprobe_path: &Path, clip: &Path, info: &SourceInfo, c
         run(&plan, env, &ExportControl::default(), |_| {}, |_| {}).unwrap()
     };
 
-    let name = clip.file_name().unwrap().to_string_lossy();
+    let name = source.file_name().unwrap().to_string_lossy();
     let name: String = name.chars().take(24).collect();
     let gif_check = outputs.iter().find_map(|output| match output {
         ExportOutput::Done {

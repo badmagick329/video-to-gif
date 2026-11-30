@@ -8,7 +8,7 @@ import {
   type ExportCommand,
 } from '../ipc/export';
 import CommandEditDialog from './CommandEditDialog';
-import { ErrorDetails } from './SessionResults';
+import { ErrorDetails } from './SessionList';
 import { fileTypeInfo, fileTypeOrder, type FileType } from './lib/output-settings';
 import type { CommandEdit, CommandOverride, CommandOverrides } from './lib/types';
 import { useExportCommands } from './useExportCommands';

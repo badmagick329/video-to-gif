@@ -1,9 +1,9 @@
 import type { MemoryEstimate } from '../ipc/export';
 import { CustomBadge } from './CommandTab';
-import { ErrorDetails } from './SessionResults';
+import { ErrorDetails } from './SessionList';
 import type { Destination } from './useDestination';
 import type { ExportNotice } from './useExport';
-import { overallProgress, progressText, type ExportJob } from './lib/export-run';
+import { overallProgress, progressText, type ExportRun } from './lib/export-run';
 import type { FileTypeEstimate } from './useSizeEstimate';
 import {
   OutputSettings,
@@ -12,7 +12,7 @@ import {
   fileTypeOrder,
   formatBytes,
 } from './lib/output-settings';
-import { formatClipTime } from './lib/trim';
+import { formatTime } from './lib/trim';
 
 /** The Save to row's state and actions, from `useDestination`. */
 export type SaveTo = {
@@ -34,8 +34,8 @@ export default function ExportFooter({
   playing,
   memory,
   saveTo,
-  converting,
-  job,
+  exporting,
+  run,
   notice,
   onExport,
   onCancel,
@@ -50,10 +50,10 @@ export default function ExportFooter({
   playing: boolean;
   memory: MemoryEstimate | null;
   saveTo: SaveTo;
-  /** An export is starting or running, from this clip or an earlier one. */
-  converting: boolean;
-  job: ExportJob | null;
-  /** What the last export from this clip ended with. */
+  /** An export is starting or running, from this source or an earlier one. */
+  exporting: boolean;
+  run: ExportRun | null;
+  /** What the last export from this source ended with. */
   notice: ExportNotice | null;
   onExport: () => void;
   onCancel: () => void;
@@ -65,7 +65,7 @@ export default function ExportFooter({
   // Export anyway, which tells Rust the user accepted it; the user decides.
   const paging = memory !== null && !memory.fits;
   const canExport =
-    !converting && ticked.length > 0 && saveTo.destination !== null;
+    !exporting && ticked.length > 0 && saveTo.destination !== null;
   const label =
     ticked.length === 0
       ? 'Export'
@@ -95,9 +95,9 @@ export default function ExportFooter({
         )}
       </div>
       {memory && <MemoryWarning estimate={memory} settings={settings} />}
-      <SaveToRow saveTo={saveTo} disabled={converting} />
-      {job ? (
-        <RunProgress job={job} onCancel={onCancel} />
+      <SaveToRow saveTo={saveTo} disabled={exporting} />
+      {run ? (
+        <RunProgress run={run} onCancel={onCancel} />
       ) : (
         <button
           type='button'
@@ -136,7 +136,7 @@ export default function ExportFooter({
 function formatLength(seconds: number): string {
   return seconds < 60
     ? `${seconds.toFixed(1)} s`
-    : formatClipTime(Math.round(seconds * 10) / 10).replace(/0$/, '');
+    : formatTime(Math.round(seconds * 10) / 10).replace(/0$/, '');
 }
 
 /**
@@ -230,13 +230,13 @@ function EstimateNote({
  * Export's place until the run ends: in the export footer, and pinned under the Exports tab.
  */
 export function RunProgress({
-  job,
+  run,
   onCancel,
 }: {
-  job: ExportJob;
+  run: ExportRun;
   onCancel: () => void;
 }) {
-  const progress = overallProgress(job);
+  const progress = overallProgress(run);
   return (
     <div className='flex flex-col gap-2'>
       <div
@@ -252,16 +252,16 @@ export function RunProgress({
           style={{ width: `${progress * 100}%` }}
         />
         <p className='relative grid h-full place-items-center text-base font-semibold'>
-          {progressText(job)}
+          {progressText(run)}
         </p>
       </div>
       <button
         type='button'
         className='h-[30px] rounded-md border border-line-strong text-md hover:bg-control-hover disabled:opacity-50'
-        disabled={job.cancelling}
+        disabled={run.cancelling}
         onClick={onCancel}
       >
-        {job.cancelling ? 'Cancelling…' : 'Cancel'}
+        {run.cancelling ? 'Cancelling…' : 'Cancel'}
       </button>
     </div>
   );
@@ -338,7 +338,7 @@ function MemoryWarning({
         {holder} holds about {held} of frames in memory and {free} is free, so
         Windows will page to disk and the PC may crawl.{' '}
         {limitSeconds !== null && limitSeconds > 0
-          ? `Lower the width or frame rate, or trim to ${formatClipTime(Math.floor(limitSeconds * 100) / 100)} or less, to stay in memory.`
+          ? `Lower the width or frame rate, or trim to ${formatTime(Math.floor(limitSeconds * 100) / 100)} or less, to stay in memory.`
           : 'Lower the width or frame rate to stay in memory.'}
       </p>
     );

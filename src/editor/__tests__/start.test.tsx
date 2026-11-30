@@ -149,7 +149,7 @@ test('a Recent entry opens through the same commands as a dialog pick', async ()
   ).toBeInTheDocument();
 });
 
-test('closing a clip shows Recent again, loaded afresh', async () => {
+test('closing a source shows Recent again, loaded afresh', async () => {
   startBackend();
   await renderWithListeners(<Editor tools={toolsFound} />);
   expect(invoked('recent_sources')).toHaveLength(1);

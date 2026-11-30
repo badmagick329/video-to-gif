@@ -1,5 +1,5 @@
 //! The preview slice's rules, free of I/O: which sources WebView2 plays as they are, the proxy's
-//! size and ffmpeg arguments, and reading ffmpeg's progress output.
+//! size and ffmpeg arguments, and reading ffmpeg's progress lines.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -20,13 +20,13 @@ pub enum PreviewSource {
 }
 
 /// Video codecs (ffprobe `codec_name`) played from the source, each confirmed by playing a
-/// generated clip in the app's WebView2 on Windows 11. HEVC is left out on purpose: WebView2
+/// generated video in the app's WebView2 on Windows 11. HEVC is left out on purpose: WebView2
 /// decodes it only where the HEVC Video Extensions and a capable GPU are present (the owner's
 /// machine has both), so whether it plays depends on the user's PC rather than the file.
 const PLAYABLE_VIDEO_CODECS: [&str; 3] = ["h264", "vp9", "av1"];
 
 /// Audio codecs (ffprobe `codec_name`) played from the source, per container. Each pair was
-/// confirmed on generated clips (testsrc2 with a sine tone) in Chrome and in the app's WebView2:
+/// confirmed on generated videos (testsrc2 with a sine tone) in Chrome and in the app's WebView2:
 /// the tone reached Web Audio as non-silent samples and `webkitAudioDecodedByteCount` grew,
 /// before and after a seek. The two lists match today; they stay separate because each pair was
 /// tested on its own and a future codec may not hold in both.
@@ -243,7 +243,7 @@ pub fn thumbnail_span(
 /// one decoding pass: the input `-ss` skips to the first slice's middle and `fps` takes one frame
 /// a slice from there, so each thumbnail is the first frame at or after its slice's middle.
 /// `tpad` repeats the last frame so the strip always fills: without it, and `eof_action=pass`,
-/// `fps` stops at the last decoded frame, one short on any clip. Seeking a hidden `<video>`
+/// `fps` stops at the last decoded frame, one short on any source. Seeking a hidden `<video>`
 /// instead took 20 s for a 2-minute 4K H.264 MP4 with a keyframe every 10 s, where this pass
 /// takes under a second.
 ///

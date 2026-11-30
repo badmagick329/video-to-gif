@@ -16,8 +16,8 @@ import { OutputSettings, FileType, fileTypeOrder } from './lib/output-settings';
 import { hasCaptions, renderCaptionImage } from './lib/captions';
 import type { Size } from './lib/output-preview';
 import type {
-  ClipCrop,
-  ClipTrim,
+  Crop,
+  Selection,
   CommandOverride,
   CommandOverrides,
   ExportRequest,
@@ -43,8 +43,8 @@ export type FileTypeEstimate =
 export type EstimateInput = {
   path: string;
   info: SourceInfo;
-  trim?: ClipTrim;
-  crop?: ClipCrop;
+  trim?: Selection;
+  crop?: Crop;
   settings: OutputSettings;
   /** The exact output size, which the caption image is drawn at. */
   size: Size;

@@ -1,4 +1,4 @@
-//! Whole exports with the real ffmpeg on PATH, on tiny clips it generates at test time, checked
+//! Whole exports with the real ffmpeg on PATH, on tiny sources it generates at test time, checked
 //! with ffprobe and by decoding frames: what each file type comes out as, and what a cancelled,
 //! failed or colliding run leaves in the destination folder.
 
@@ -69,8 +69,8 @@ fn info(width: u32, height: u32, duration: f64, frame_rate: f64, audio: Option<&
     })
 }
 
-/// 160×120 at 10 fps for 2 s, with a tone: the general-purpose clip.
-fn clip(dir: &Path) -> Source {
+/// 160×120 at 10 fps for 2 s, with a tone: the general-purpose source.
+fn plain_source(dir: &Path) -> Source {
     let path = generate(
         dir,
         "clip.mp4",
@@ -102,7 +102,7 @@ fn clip(dir: &Path) -> Source {
 
 /// Grey frames whose brightness counts the frame: frame n has luma 40 + 8n, at 10 fps for 2 s,
 /// lossless, so a decoded output frame says which source frame it came from.
-fn counting_clip(dir: &Path) -> Source {
+fn counting_source(dir: &Path) -> Source {
     let path = generate(
         dir,
         "counting.mkv",
@@ -123,7 +123,7 @@ fn counting_clip(dir: &Path) -> Source {
 
 /// A black 160×120 frame with a red box in its top-left quarter (40×30), for orientation and
 /// crop checks, at 10 fps for 1 s.
-fn marked_clip(dir: &Path) -> Source {
+fn marked_source(dir: &Path) -> Source {
     let path = generate(
         dir,
         "marked.mp4",
@@ -146,7 +146,7 @@ fn marked_clip(dir: &Path) -> Source {
     }
 }
 
-/// The request Convert would send for `source`: width 80, 10 fps, every file type, plus `patch`
+/// The request the Export button would send for `source`: width 80, 10 fps, every file type, plus `patch`
 /// (merged into the request; `settings` merges field by field).
 fn request(source: &Source, patch: Value) -> ExportRequest {
     let mut value = json!({
@@ -345,14 +345,14 @@ fn frame_at(file: &Path, seconds: f64, pix_fmt: &str) -> Vec<u8> {
     output.stdout
 }
 
-/// Mean brightness of the frame at `seconds`, decoded to RGB: which frame of [`counting_clip`] it
+/// Mean brightness of the frame at `seconds`, decoded to RGB: which frame of [`counting_source`] it
 /// shows. RGB rather than luma because every file type decodes to it alike, GIF having no YUV.
 fn brightness(file: &Path, seconds: f64) -> f64 {
     let rgb = frame_at(file, seconds, "rgb24");
     rgb.iter().map(|&v| f64::from(v)).sum::<f64>() / rgb.len() as f64
 }
 
-/// The brightness [`counting_clip`]'s frame `n` decodes to: its luma, 40 + 8n, expanded from
+/// The brightness [`counting_source`]'s frame `n` decodes to: its luma, 40 + 8n, expanded from
 /// video range (16 to 235) to RGB's 0 to 255. Neighbouring frames differ by about 9.
 fn counted(n: u32) -> f64 {
     (f64::from(40 + 8 * n) - 16.0) * 255.0 / 219.0
@@ -393,7 +393,7 @@ use FileType::{Gif, Mp4, Webp};
 #[test]
 fn one_run_makes_every_ticked_file_type_in_order() {
     let dir = TempDir::new().unwrap();
-    let run = export_request(&clip(dir.path()), json!({}));
+    let run = export_request(&plain_source(dir.path()), json!({}));
 
     assert_eq!(
         names(run.destination.path()),
@@ -451,7 +451,7 @@ fn one_run_makes_every_ticked_file_type_in_order() {
 #[test]
 fn plays_set_the_gif_and_webp_loop_counts() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let types = json!(["gif", "webp"]);
     let once = export_request(
         &source,
@@ -484,7 +484,7 @@ fn reference_output(plan: &ExportPlan, file_type: FileType, dir: &Path) -> PathB
 #[test]
 fn gif_and_webp_progress_moves_through_the_run_and_leaves_the_files_unchanged() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     for direction in ["forward", "reverse"] {
         let patch = json!({ "settings": { "fileTypes": ["gif", "webp"], "direction": direction } });
         let plan = request(&source, patch.clone())
@@ -533,7 +533,7 @@ fn gif_and_webp_progress_moves_through_the_run_and_leaves_the_files_unchanged() 
 fn a_trim_keeps_only_the_selection() {
     let dir = TempDir::new().unwrap();
     let run = export_request(
-        &clip(dir.path()),
+        &plain_source(dir.path()),
         json!({ "trim": { "start": 0.5, "end": 1.5 }, "keepSound": true }),
     );
     for file_type in [Gif, Webp, Mp4] {
@@ -550,7 +550,7 @@ fn a_trim_keeps_only_the_selection() {
 #[test]
 fn a_trim_starts_on_the_frame_the_player_showed() {
     let dir = TempDir::new().unwrap();
-    let source = counting_clip(dir.path());
+    let source = counting_source(dir.path());
     let types = json!({ "fileTypes": ["mp4"], "width": "original" });
     // Between frames 3 (0.3 s) and 4: the player shows frame 3. On frame 3's own start, too.
     for start in [0.35, 0.3] {
@@ -572,7 +572,7 @@ fn a_trim_starts_on_the_frame_the_player_showed() {
 #[test]
 fn a_crop_keeps_its_box_of_the_frame() {
     let dir = TempDir::new().unwrap();
-    let source = marked_clip(dir.path());
+    let source = marked_source(dir.path());
     // The red box is the top-left quarter: 40×30 pixels.
     let run = export_request(
         &source,
@@ -600,7 +600,7 @@ fn a_crop_keeps_its_box_of_the_frame() {
 #[test]
 fn a_rotated_source_is_cropped_and_sized_as_displayed() {
     let dir = TempDir::new().unwrap();
-    let marked = marked_clip(dir.path());
+    let marked = marked_source(dir.path());
     let marked_path = marked.path.to_str().unwrap();
     let path = generate(
         dir.path(),
@@ -628,7 +628,7 @@ fn a_rotated_source_is_cropped_and_sized_as_displayed() {
 #[test]
 fn rotate_and_flip_turn_and_mirror_the_output() {
     let dir = TempDir::new().unwrap();
-    let source = marked_clip(dir.path());
+    let source = marked_source(dir.path());
     let settings = |rotation: u16, h: bool, v: bool, types: Value| {
         json!({ "settings": {
             "width": "original", "rotation": rotation, "flipHorizontal": h,
@@ -661,7 +661,7 @@ fn rotate_and_flip_turn_and_mirror_the_output() {
 fn speed_changes_the_length_and_mp4_sound_keeps_up() {
     let dir = TempDir::new().unwrap();
     let run = export_request(
-        &clip(dir.path()),
+        &plain_source(dir.path()),
         json!({ "keepSound": true, "settings": { "speed": 2 } }),
     );
     for file_type in [Gif, Webp, Mp4] {
@@ -679,7 +679,7 @@ fn speed_changes_the_length_and_mp4_sound_keeps_up() {
 #[test]
 fn sound_is_kept_only_in_mp4_and_only_when_asked() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let mp4 = json!({ "fileTypes": ["mp4"] });
     let kept = export_request(&source, json!({ "keepSound": true, "settings": mp4 }));
     assert!(probe(&kept.file(Mp4)).audio);
@@ -697,7 +697,7 @@ fn sound_is_kept_only_in_mp4_and_only_when_asked() {
 fn reverse_plays_the_selection_backward() {
     let dir = TempDir::new().unwrap();
     let run = export_request(
-        &counting_clip(dir.path()),
+        &counting_source(dir.path()),
         json!({ "settings": { "direction": "reverse", "width": "original" } }),
     );
     for file_type in [Gif, Webp, Mp4] {
@@ -729,7 +729,7 @@ fn reverse_plays_the_selection_backward() {
 fn boomerang_plays_forward_then_backward_for_twice_as_long() {
     let dir = TempDir::new().unwrap();
     let run = export_request(
-        &counting_clip(dir.path()),
+        &counting_source(dir.path()),
         json!({ "settings": { "direction": "boomerang", "width": "original" } }),
     );
     for file_type in [Gif, Webp, Mp4] {
@@ -775,7 +775,7 @@ fn caption_png(dir: &Path, width: u32, height: u32) -> Vec<u8> {
 #[test]
 fn captions_are_overlaid_on_every_file_type_and_their_image_deleted() {
     let dir = TempDir::new().unwrap();
-    let source = marked_clip(dir.path());
+    let source = marked_source(dir.path());
     let png = caption_png(dir.path(), 80, 60);
     let run = export_request(&source, json!({ "captions": png }));
     for file_type in [Gif, Webp, Mp4] {
@@ -952,7 +952,7 @@ fn cancelling_mid_run_keeps_the_finished_outputs_and_leaves_no_partial_file() {
 #[test]
 fn a_failed_file_type_leaves_nothing_and_the_rest_still_run() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let run = export(|destination| {
         let mut plan = request(
             &source,
@@ -984,7 +984,7 @@ fn a_failed_file_type_leaves_nothing_and_the_rest_still_run() {
 #[test]
 fn an_existing_name_gets_a_number_and_is_not_overwritten() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let run = export(|destination| {
         fs::write(destination.join("clip.gif"), b"mine").unwrap();
         request(&source, json!({ "settings": { "fileTypes": ["gif"] } }))
@@ -1002,7 +1002,7 @@ fn an_existing_name_gets_a_number_and_is_not_overwritten() {
 #[test]
 fn a_run_needing_more_memory_than_is_free_is_refused_before_ffmpeg_starts() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let destination = TempDir::new().unwrap();
     let work = TempDir::new().unwrap();
     let png = caption_png(dir.path(), 80, 60);
@@ -1041,7 +1041,7 @@ fn a_run_needing_more_memory_than_is_free_is_refused_before_ffmpeg_starts() {
 #[test]
 fn a_run_whose_paging_was_accepted_goes_ahead() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let destination = TempDir::new().unwrap();
     let work = TempDir::new().unwrap();
     let plan = request(
@@ -1116,7 +1116,7 @@ fn gifski_patch(settings: Value) -> Value {
 fn a_gifski_gif_has_the_selections_frames_size_and_plays() {
     assert!(gifski().is_some(), "gifski must be on PATH for this test");
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let run = export_request(&source, gifski_patch(json!({})));
     let gif = run.file(Gif);
     let probed = probe(&gif);
@@ -1170,7 +1170,7 @@ fn a_gifski_gif_has_the_selections_frames_size_and_plays() {
 #[test]
 fn a_gifski_gif_keeps_the_sources_colours() {
     let dir = TempDir::new().unwrap();
-    let source = marked_clip(dir.path());
+    let source = marked_source(dir.path());
     let run = export_request(&source, gifski_patch(json!({ "width": 160 })));
     let gif = run.file(Gif);
     assert!(is_red(&gif, 10, 10), "the red box stays red");
@@ -1266,7 +1266,7 @@ fn cancelling_a_gifski_gif_kills_ffmpeg_and_gifski_and_leaves_no_file() {
 #[test]
 fn a_failing_gifski_is_named_with_its_own_error() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let run = export(|destination| {
         let mut plan = request(
             &source,
@@ -1296,7 +1296,7 @@ fn a_failing_gifski_is_named_with_its_own_error() {
 #[test]
 fn a_failing_ffmpeg_in_front_of_gifski_is_reported_as_ffmpegs_error() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let run = export(|destination| {
         let mut plan = request(&source, gifski_patch(json!({})))
             .validate(destination.to_owned())
@@ -1321,7 +1321,7 @@ fn a_failing_ffmpeg_in_front_of_gifski_is_reported_as_ffmpegs_error() {
 #[test]
 fn a_gifski_gif_without_gifski_on_path_fails_and_the_rest_still_run() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let destination = TempDir::new().unwrap();
     let work = TempDir::new().unwrap();
     let plan = request(
@@ -1368,17 +1368,17 @@ fn runnable_args(runnable: &str) -> (Vec<String>, Option<Vec<String>>) {
     (words, Some(gifski))
 }
 
-/// [`clip`] in a folder whose name holds a space, so the runnable line has to quote the source.
-fn spaced_clip(dir: &Path) -> Source {
+/// [`plain_source`] in a folder whose name holds a space, so the runnable line has to quote the source.
+fn spaced_source(dir: &Path) -> Source {
     let dir = dir.join("my clips");
     fs::create_dir(&dir).unwrap();
-    clip(&dir)
+    plain_source(&dir)
 }
 
 #[test]
 fn the_runnable_command_makes_the_exports_gif_webp_and_mp4_byte_for_byte() {
     let dir = TempDir::new().unwrap();
-    let source = spaced_clip(dir.path());
+    let source = spaced_source(dir.path());
     let patch = json!({ "keepSound": true });
     // The runnable line writes to `<destination>\<name>`, so it gets a folder of its own.
     let destination = TempDir::new().unwrap();
@@ -1413,7 +1413,7 @@ fn the_runnable_command_makes_the_exports_gif_webp_and_mp4_byte_for_byte() {
 fn the_runnable_command_pipes_ffmpeg_into_gifski_for_the_exports_gif() {
     let gifski = gifski().expect("gifski must be on PATH for this test");
     let dir = TempDir::new().unwrap();
-    let source = spaced_clip(dir.path());
+    let source = spaced_source(dir.path());
     let patch = gifski_patch(json!({ "plays": 3 }));
     let destination = TempDir::new().unwrap();
     let plan = request(&source, patch.clone())
@@ -1498,7 +1498,7 @@ fn progress_of(run: &Run, file_type: FileType) -> Vec<f64> {
 #[test]
 fn an_edited_mp4_runs_its_own_x264_settings_under_its_normal_name() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let types = json!({ "settings": { "fileTypes": ["gif", "mp4"] } });
     let patch = edited_patch(
         &source,
@@ -1534,7 +1534,7 @@ fn an_edited_mp4_runs_its_own_x264_settings_under_its_normal_name() {
 #[test]
 fn edited_ffmpeg_and_gifski_gifs_export_with_their_edits() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let ffmpeg_gif = edited_patch(
         &source,
         json!({ "settings": { "fileTypes": ["gif"] } }),
@@ -1575,7 +1575,7 @@ fn edited_ffmpeg_and_gifski_gifs_export_with_their_edits() {
 #[test]
 fn an_edit_with_an_unknown_option_fails_that_file_type_and_the_rest_still_run() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let patch = edited_patch(
         &source,
         json!({}),
@@ -1602,7 +1602,7 @@ fn an_edited_output_without_video_still_runs_and_its_progress_ends_at_1() {
     // The frame-time options name `v:0`, which an audio-only output does not have; ffmpeg must
     // run the edit as written regardless.
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let patch = json!({
         "settings": { "fileTypes": ["mp4"] },
         "commands": { "mp4": { "ffmpeg": "-i {input} -vn -c:a aac {output}" } }
@@ -1639,7 +1639,7 @@ fn an_edited_output_without_video_still_runs_and_its_progress_ends_at_1() {
 #[test]
 fn a_refused_edit_starts_nothing() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let destination = TempDir::new().unwrap();
     // `run` takes only a validated plan, so a refused request never reaches a process.
     let refused = request(
@@ -1746,7 +1746,7 @@ fn cancelling_an_edited_command_leaves_no_file_and_no_process() {
 #[test]
 fn the_frame_memory_guard_skips_an_edited_file_type() {
     let dir = TempDir::new().unwrap();
-    let source = clip(dir.path());
+    let source = plain_source(dir.path());
     let destination = TempDir::new().unwrap();
     let work = TempDir::new().unwrap();
     // A reversed GIF alone holds two copies of every frame; edited, the guard leaves it out.

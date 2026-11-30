@@ -6,14 +6,14 @@ import { useState } from 'react';
 import SourceEditor from '../SourceEditor';
 import { defaultOutputSettings } from '../lib/output-settings';
 import type {
-  ClipCrop,
-  ClipTrim,
+  Crop,
+  Selection,
   CommandOverrides,
   ExportRequest,
 } from '../lib/types';
 import type { MemoryEstimate } from '../../ipc/export';
 import type { SourceInfo } from '../../ipc/probe';
-import { clipBackend, proxyPath } from './tauri';
+import { sourceBackend, proxyPath } from './tauri';
 
 export function renderSourceEditor({
   info,
@@ -39,8 +39,8 @@ export function renderSourceEditor({
   );
   const path = 'C:/videos/clip.mp4';
   function Harness() {
-    const [trim, setTrim] = useState<ClipTrim>();
-    const [crop, setCrop] = useState<ClipCrop>();
+    const [trim, setTrim] = useState<Selection>();
+    const [crop, setCrop] = useState<Crop>();
     const [settings, setSettings] = useState(defaultOutputSettings);
     const [overrides, setOverrides] = useState<CommandOverrides>({});
     return (
@@ -61,13 +61,13 @@ export function renderSourceEditor({
         crop={crop}
         settings={settings}
         gifskiFound={gifskiFound}
-        results={[]}
+        entries={[]}
         memory={memory}
         onSettingsChange={setSettings}
         onTrimChange={setTrim}
         onCropChange={setCrop}
         onUnplayable={() => {}}
-        job={null}
+        run={null}
         saveTo={{
           destination: { folder: 'C:/videos', from: 'source' },
           error: '',
@@ -79,7 +79,7 @@ export function renderSourceEditor({
       />
     );
   }
-  clipBackend(info, preview);
+  sourceBackend(info, preview);
   const view = render(<Harness />);
   const video = view.container.querySelector('video')!;
   Object.defineProperties(video, {

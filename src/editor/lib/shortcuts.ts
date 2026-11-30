@@ -1,5 +1,5 @@
-/** Editor commands bound to keys, ported from Gif Studio's keyboard handler. */
-export type ClipShortcut =
+/** Editor commands bound to keys, ported from gif-studio's keyboard handler. */
+export type EditorShortcut =
   | 'togglePlay'
   | 'previousFrame'
   | 'nextFrame'
@@ -66,7 +66,7 @@ function isTypingTarget(element: Element) {
  * (normal keyboard activation wins, as in Gfys), or a held key that must not
  * repeat.
  */
-export function clipShortcutFor(event: KeyboardEvent): ClipShortcut | null {
+export function editorShortcutFor(event: KeyboardEvent): EditorShortcut | null {
   if (event.defaultPrevented || event.altKey) return null;
   const target = event.target instanceof Element ? event.target : null;
   if (target && isTypingTarget(target)) return null;

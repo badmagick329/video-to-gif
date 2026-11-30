@@ -15,14 +15,14 @@ use crate::export::domain::settings::{
 };
 use crate::probe::domain::SourceInfo;
 
-/// The selection, in seconds of the source (`ClipTrim`).
+/// The selection, in seconds of the source (`Selection`).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Trim {
     pub start: f64,
     pub end: f64,
 }
 
-/// The kept rectangle as fractions of the source's displayed frame (`ClipCrop`). Fractions rather
+/// The kept rectangle as fractions of the source's displayed frame (`Crop`). Fractions rather
 /// than pixels so a box drawn over a proxy means the same box on the source.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Crop {
@@ -38,7 +38,7 @@ pub struct Size {
     pub height: u32,
 }
 
-/// What Convert asks for (`ExportRequest` in `src/editor/lib/types.ts`). Untrusted until
+/// What the Export button asks for (`ExportRequest` in `src/editor/lib/types.ts`). Untrusted until
 /// [`ExportRequest::validate`] turns it into an [`ExportPlan`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +54,7 @@ pub struct ExportRequest {
     pub keep_sound: bool,
     /// The captions drawn as a transparent PNG at the exact output size, when there are any.
     pub captions: Option<Vec<u8>>,
-    /// The user saw the frame-memory warning and chose Convert anyway: run even though the held
+    /// The user saw the frame-memory warning and chose Export anyway: run even though the held
     /// frames exceed free memory and Windows will page. Absent means not accepted.
     #[serde(default)]
     pub accept_paging: bool,
@@ -331,7 +331,7 @@ fn check_crop(crop: Crop) -> Result<Crop, ExportError> {
 }
 
 /// The caption image must be a PNG at exactly the output size: it is overlaid centred on every
-/// frame, so another size would shift or clip the captions the preview showed. The PNG signature
+/// frame, so another size would shift or clip the captions the output preview showed. The PNG signature
 /// and IHDR come first in every PNG, so the size is read from fixed offsets.
 fn check_caption_image(png: &[u8], size: Size) -> Result<(), ExportError> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";

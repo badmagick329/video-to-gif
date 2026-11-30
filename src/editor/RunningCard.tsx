@@ -4,7 +4,7 @@ import {
   formatMinutes,
   formatSecondsLeft,
   runRow,
-  type ExportJob,
+  type ExportRun,
   type RunRow,
 } from './lib/export-run';
 import { fileTypeInfo, formatBytes, type FileType } from './lib/output-settings';
@@ -14,7 +14,7 @@ import { fileTypeInfo, formatBytes, type FileType } from './lib/output-settings'
  * in run order. A finished one shows a ✓ and its actual size; the one being made its percent, time
  * left, size estimate and a bar; the rest Queued.
  */
-export default function RunningCard({ job }: { job: ExportJob }) {
+export default function RunningCard({ run }: { run: ExportRun }) {
   // Time left and "started … ago" move with the clock, not only with progress events.
   const now = useNow(1000);
   return (
@@ -25,12 +25,12 @@ export default function RunningCard({ job }: { job: ExportJob }) {
       >
         Running
         <span className='font-normal normal-case tracking-normal'>
-          started {formatMinutes((now - job.startedAt) / 1000)} ago
+          started {formatMinutes((now - run.startedAt) / 1000)} ago
         </span>
       </h3>
       <ul className='flex flex-col gap-2 rounded-lg border border-line-control bg-raised p-2.5'>
-        {job.fileTypes.map((fileType) => (
-          <Row key={fileType} fileType={fileType} row={runRow(job, fileType, now)} />
+        {run.fileTypes.map((fileType) => (
+          <Row key={fileType} fileType={fileType} row={runRow(run, fileType, now)} />
         ))}
       </ul>
     </section>

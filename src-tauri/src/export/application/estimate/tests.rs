@@ -1,4 +1,4 @@
-//! Size estimates with the real ffmpeg on PATH, against real exports of a clip generated at test
+//! Size estimates with the real ffmpeg on PATH, against real exports of a source generated at test
 //! time: exact where the method encodes the whole selection, close where it samples, nothing left
 //! in the temp folder, and a cancel stopping every sample.
 
@@ -33,7 +33,7 @@ fn ffmpeg() -> PathBuf {
 
 /// 320×240 `testsrc2` at 25 fps for 24 s with a tone: moving footage, long enough to be sampled
 /// by one shared run (up to 20 s) or by a run per file type (past it).
-fn clip(dir: &Path) -> PathBuf {
+fn plain_source(dir: &Path) -> PathBuf {
     let out = dir.join("clip.mp4");
     let output = process::command(&ffmpeg())
         .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
@@ -120,7 +120,7 @@ impl Compared {
 
 fn compare(patch: Value) -> Compared {
     let source_dir = TempDir::new().unwrap();
-    let source = clip(source_dir.path());
+    let source = plain_source(source_dir.path());
     let work = TempDir::new().unwrap();
     let destination = TempDir::new().unwrap();
     let ffmpeg = ffmpeg();
@@ -239,7 +239,7 @@ fn a_selection_no_longer_than_the_samples_is_estimated_exactly() {
 #[test]
 fn a_cancelled_estimate_stops_its_samples_and_leaves_nothing() {
     let source_dir = TempDir::new().unwrap();
-    let source = clip(source_dir.path());
+    let source = plain_source(source_dir.path());
     let work = TempDir::new().unwrap();
     let ffmpeg = ffmpeg();
     let plan = request(&source, json!({}))
@@ -274,7 +274,7 @@ fn a_cancelled_estimate_stops_its_samples_and_leaves_nothing() {
 #[test]
 fn a_whole_encode_that_would_not_fit_in_memory_is_not_run() {
     let source_dir = TempDir::new().unwrap();
-    let source = clip(source_dir.path());
+    let source = plain_source(source_dir.path());
     let work = TempDir::new().unwrap();
     let ffmpeg = ffmpeg();
     let plan = request(
@@ -359,7 +359,7 @@ fn a_gifski_gif_is_sampled_through_its_own_pipe_near_the_export() {
 #[test]
 fn a_cancel_mid_sample_stops_ffmpeg_and_gifski_and_leaves_nothing() {
     let source_dir = TempDir::new().unwrap();
-    let source = clip(source_dir.path());
+    let source = plain_source(source_dir.path());
     let work = TempDir::new().unwrap();
     let ffmpeg = ffmpeg();
     // The whole 24 s at full size, so the pipe is busy when the cancel lands.

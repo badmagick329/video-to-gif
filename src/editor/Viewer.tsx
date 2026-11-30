@@ -156,7 +156,7 @@ export function useElementSize(
 
 /**
  * The left column with no player in it: the viewer's stage showing `children`, over an empty
- * timeline area. Used while nothing is open and while a proxy builds.
+ * timeline dock. Used while nothing is open and while a proxy builds.
  */
 export function PlaceholderColumn({
   header,

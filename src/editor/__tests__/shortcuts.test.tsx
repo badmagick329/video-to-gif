@@ -1,10 +1,10 @@
-// Copied from mgck's __tests__/discordgifs-shortcuts.test.tsx, for the one clip the editor
+// Copied from mgck's __tests__/discordgifs-shortcuts.test.tsx, for the one source the editor
 // holds; the tests of several simple-mode cards stay in mgck.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import Editor from '../Editor';
 import {
-  clipBackend,
+  sourceBackend,
   core,
   dialog,
   drop,
@@ -44,9 +44,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Opens a 60-second clip by dropping it and waits until it can be edited. */
-async function loadClip(): Promise<[HTMLVideoElement]> {
-  clipBackend(sourceInfo({ duration: 60 }));
+/** Opens a 60-second source by dropping it and waits until it can be edited. */
+async function loadSource(): Promise<[HTMLVideoElement]> {
+  sourceBackend(sourceInfo({ duration: 60 }));
   const { container } = render(<Editor tools={toolsFound} />);
   await act(async () => {});
   await drop('C:/videos/clip.mp4');
@@ -68,8 +68,8 @@ const startField = (index = 0) =>
 const endField = (index = 0) =>
   screen.getAllByLabelText('Out')[index] as HTMLInputElement;
 
-test('each shortcut drives the clip editor', async () => {
-  const [video] = await loadClip();
+test('each shortcut drives the editor', async () => {
+  const [video] = await loadSource();
 
   press(' ');
   expect(played).toEqual([video]);
@@ -110,7 +110,7 @@ test('each shortcut drives the clip editor', async () => {
 });
 
 test('nothing fires while typing in a field, and focused sliders keep their keys', async () => {
-  const [video] = await loadClip();
+  const [video] = await loadSource();
   video.currentTime = 10;
   const field = startField();
   act(() => field.focus());
@@ -129,7 +129,7 @@ test('nothing fires while typing in a field, and focused sliders keep their keys
   expect(exported()).toBe(false);
   expect(dialog.open).not.toHaveBeenCalled();
 
-  // Home on the playhead slider goes to the clip's start, not the selection's.
+  // Home on the playhead slider goes to the source's start, not the selection's.
   fireEvent.change(field, { target: { value: '0:05' } });
   fireEvent.keyDown(field, { key: 'Enter' });
   const playhead = screen.getByRole('slider', { name: 'Playhead' });
@@ -141,7 +141,7 @@ test('nothing fires while typing in a field, and focused sliders keep their keys
 });
 
 test('Space activates a focused button but plays from a focused crop handle', async () => {
-  const [video] = await loadClip();
+  const [video] = await loadSource();
   const loop = screen.getByRole('button', { name: 'Loop selection' });
   act(() => loop.focus());
   // Not cancelled, so the browser goes on to press the button itself.
@@ -157,8 +157,8 @@ test('Space activates a focused button but plays from a focused crop handle', as
   expect(played).toEqual([video]);
 });
 
-test('keys pressed outside the editor leave the clip alone', async () => {
-  const [video] = await loadClip();
+test('keys pressed outside the editor leave the source alone', async () => {
+  const [video] = await loadSource();
   // The toolbar is outside the editor's main area.
   const preset = screen.getByRole('button', { name: 'Open' });
   act(() => preset.focus());
@@ -177,7 +177,7 @@ test('keys pressed outside the editor leave the clip alone', async () => {
 });
 
 test('? opens the shortcuts overlay, and Escape closes it', async () => {
-  await loadClip();
+  await loadSource();
   expect(screen.queryByRole('dialog')).toBeNull();
   press('?', { shiftKey: true });
   const overlay = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
@@ -199,7 +199,7 @@ test('? opens the shortcuts overlay, and Escape closes it', async () => {
 });
 
 test('the timeline zoom slider keeps its arrow, Home and End keys, and the rest stay shortcuts', async () => {
-  const [video] = await loadClip();
+  const [video] = await loadSource();
   const zoom = screen.getByRole('slider', { name: 'Timeline zoom' });
   act(() => zoom.focus());
   video.currentTime = 10;

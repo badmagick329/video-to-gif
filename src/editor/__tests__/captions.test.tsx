@@ -1,4 +1,4 @@
-// Copied from mgck's __tests__/discordgifs-captions.test.tsx, with the clip opened through the
+// Copied from mgck's __tests__/discordgifs-captions.test.tsx, with the source opened through the
 // app's source loading and the caption image read from the export request.
 import { act, fireEvent, screen } from '@testing-library/react';
 
@@ -12,9 +12,9 @@ import {
 } from '../lib/captions';
 import { renderSourceEditor } from './harness';
 import {
-  clipBackend,
+  sourceBackend,
   drop,
-  openClip,
+  dropSource,
   renderWithListeners,
   resetTauri,
   sourceInfo,
@@ -159,7 +159,7 @@ describe('caption drawing', () => {
     expect(strokes[0]!.text.length * 22 * 0.5).toBeLessThanOrEqual(480 * 0.94);
   });
 
-  test('a smaller canvas scales the same layout, so the preview matches the file', () => {
+  test('a smaller canvas scales the same layout, so the output preview matches the file', () => {
     const output = { width: 480, height: 270 };
     const preview = { width: 300, height: 168.75 };
     const full = recordingContext();
@@ -207,7 +207,7 @@ describe('Captions', () => {
     HTMLCanvasElement,
     ReturnType<typeof recordingContext>
   >;
-  /** Captions on the preview's latest frame. */
+  /** Captions on the output preview's latest frame. */
   const previewStrokes = () =>
     recorders.get(
       screen.getByRole('img', {
@@ -221,7 +221,7 @@ describe('Captions', () => {
     vi
       .spyOn(HTMLCanvasElement.prototype, 'getContext')
       .mockImplementation(function (this: HTMLCanvasElement, type: string) {
-        // jsdom has no WebGL, so the previews take the 2D route.
+        // jsdom has no WebGL, so the output previews take the 2D route.
         if (type !== '2d') return null;
         if (!recorders.has(this)) recorders.set(this, recordingContext());
         return recorders.get(this)!.context as unknown as RenderingContext;
@@ -249,11 +249,11 @@ describe('Captions', () => {
     delete (document as { fonts?: unknown }).fonts;
   });
 
-  /** Opens a 1280 × 720 clip in the editor with a decoded frame. */
+  /** Opens a 1280 × 720 source in the editor with a decoded frame. */
   async function openEditor() {
-    clipBackend(sourceInfo());
+    sourceBackend(sourceInfo());
     await renderWithListeners(<Editor tools={toolsFound} />);
-    await openClip('C:/videos/one.mp4', { width: 1280, height: 720 });
+    await dropSource('C:/videos/one.mp4', { width: 1280, height: 720 });
   }
   const type = (name: 'Top text' | 'Bottom text', value: string) =>
     fireEvent.change(screen.getByRole('textbox', { name }), {
@@ -265,7 +265,7 @@ describe('Captions', () => {
     );
   const renderEditor = () => renderSourceEditor({ info: sourceInfo() });
 
-  test('the preview draws both captions and follows the text size', async () => {
+  test('the output preview draws both captions and follows the text size', async () => {
     await openEditor();
     type('Top text', 'TOP');
     type('Bottom text', '안녕');
@@ -276,7 +276,7 @@ describe('Captions', () => {
       ['안녕', 'bottom'],
     ]);
     // 12% of the 270 px side is 32 output pixels, drawn at the 474 px
-    // preview's 474 / 480 scale (the side-by-side half of jsdom's stage).
+    // output preview's 474 / 480 scale (the side-by-side half of jsdom's stage).
     expect(fontPixels(previewStrokes()[0]!.font)).toBeCloseTo(32 * (474 / 480));
 
     fireEvent.change(screen.getByRole('slider', { name: 'Text size' }), {
@@ -286,7 +286,7 @@ describe('Captions', () => {
     expect(fontPixels(previewStrokes()[0]!.font)).toBeCloseTo(65 * (474 / 480));
   });
 
-  test('the preview waits for the caption font before drawing captions', async () => {
+  test('the output preview waits for the caption font before drawing captions', async () => {
     let finishLoading: () => void = () => {};
     let loaded = false;
     Object.defineProperty(document, 'fonts', {
@@ -314,9 +314,9 @@ describe('Captions', () => {
     type('Bottom text', 'BOTTOM');
     fireEvent.click(screen.getByRole('button', { name: 'Rotate right' }));
     await runExport();
-    const job = request();
-    expect(String.fromCharCode(...job.captions!)).toBe('png 480x854');
-    expect(job.settings).toMatchObject({ bottomText: 'BOTTOM', rotation: 90 });
+    const sent = request();
+    expect(String.fromCharCode(...sent.captions!)).toBe('png 480x854');
+    expect(sent.settings).toMatchObject({ bottomText: 'BOTTOM', rotation: 90 });
   });
 
   test('without captions no image is sent', async () => {
@@ -326,7 +326,7 @@ describe('Captions', () => {
     expect(request().captions).toBeUndefined();
   });
 
-  test('a new clip clears the captions but keeps the text size', async () => {
+  test('a new source clears the captions but keeps the text size', async () => {
     await openEditor();
     type('Top text', 'TOP');
     fireEvent.change(screen.getByRole('slider', { name: 'Text size' }), {

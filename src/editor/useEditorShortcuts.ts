@@ -1,17 +1,16 @@
 import { RefObject, useEffect, useRef } from 'react';
-import { ClipShortcut, clipShortcutFor } from './lib/shortcuts';
+import { EditorShortcut, editorShortcutFor } from './lib/shortcuts';
 
-type Handlers = Partial<Record<ClipShortcut, () => void>>;
+type Handlers = Partial<Record<EditorShortcut, () => void>>;
 
 /**
- * Listens on the window, as Gif Studio does, so shortcuts work after a click
- * on the page background as well as from inside a clip card.
+ * Listens on the window, as gif-studio does, so shortcuts work after a click
+ * on the page background as well as from inside the editor.
  *
  * With a `scope`, keys count only when focus is on the page itself or inside
- * that element: a key pressed on the dropzone, a preset card or another clip
- * card is never taken over by this one.
+ * that element: a key pressed in an element outside it is never taken over.
  */
-export function useClipShortcuts(
+export function useEditorShortcuts(
   handlers: Handlers,
   { enabled = true, scope }: { enabled?: boolean; scope?: RefObject<Element> }
 ) {
@@ -23,7 +22,7 @@ export function useClipShortcuts(
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const shortcut = clipShortcutFor(event);
+      const shortcut = editorShortcutFor(event);
       const handler = shortcut && latest.current[shortcut];
       if (!handler) return;
       if (scope) {

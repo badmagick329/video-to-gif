@@ -1,7 +1,7 @@
-import { ClipTrim } from './types';
+import { Selection } from './types';
 
-/** Formats seconds as `m:ss.cc`, the form the typed Start and End fields accept. */
-export function formatClipTime(seconds: number): string {
+/** Formats seconds as `m:ss.cc`, the form the typed In and Out fields accept. */
+export function formatTime(seconds: number): string {
   const centiseconds = Math.round(Math.max(0, seconds) * 100);
   const minutes = Math.floor(centiseconds / 6000);
   const rest = (centiseconds % 6000) / 100;
@@ -9,7 +9,7 @@ export function formatClipTime(seconds: number): string {
 }
 
 /** Accepts `m:ss.cc`, `h:mm:ss` or plain seconds; returns null for anything else. */
-export function parseClipTime(text: string): number | null {
+export function parseTime(text: string): number | null {
   const parts = text.trim().split(':');
   if (
     parts.length > 3 ||
@@ -22,8 +22,6 @@ export function parseClipTime(text: string): number | null {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-type Selection = { start: number; end: number };
-
 /**
  * The frame boundary nearest `seconds`. Pointer edits on the timeline land on frames, so a handle
  * placed with the mouse sits exactly where a frame starts, which is the frame the player shows
@@ -35,7 +33,7 @@ export function snapToFrame(seconds: number, frameSeconds: number) {
   return Math.round(seconds * rate) / rate;
 }
 
-/** One frame, or the whole clip when the clip is shorter than a frame. */
+/** One frame, or the whole source when the source is shorter than a frame. */
 export function shortestSelection(total: number, frameSeconds: number) {
   return Math.min(frameSeconds, total);
 }
@@ -66,7 +64,7 @@ export function setSelectionEnd(
   };
 }
 
-/** Moves the span as a whole, keeping its length and stopping at the clip edges. */
+/** Moves the span as a whole, keeping its length and stopping at the source's edges. */
 export function moveSelection(
   selection: Selection,
   delta: number,
@@ -78,13 +76,13 @@ export function moveSelection(
 }
 
 /**
- * A selection covering the whole clip is stored as no trim, so conversion
+ * A selection covering the whole source is stored as no trim, so export
  * skips the seek and duration arguments exactly as it did before any edit.
  */
-export function toClipTrim(
+export function toSelection(
   selection: Selection,
   total: number
-): ClipTrim | undefined {
+): Selection | undefined {
   return selection.start <= 0 && selection.end >= total
     ? undefined
     : { start: selection.start, end: selection.end };

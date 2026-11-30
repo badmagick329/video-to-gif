@@ -51,7 +51,7 @@ const estimateCalls = () =>
     ([, args]) => (args as EstimateArgs).request
   );
 
-/** Opens a 1080p clip with GIF, WebP and MP4 ticked, and lets the first estimate run. */
+/** Opens a 1080p source with GIF, WebP and MP4 ticked, and lets the first estimate run. */
 async function openWithAllTicked({ gifskiFound = false } = {}) {
   const view = renderSourceEditor({
     info: sourceInfo({ width: 1920, height: 1080, duration: 60 }),
