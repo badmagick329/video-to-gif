@@ -112,7 +112,8 @@ fn request(clip: &Path, info: &SourceInfo, case: &Case) -> ExportRequest {
             "plays": 0, "webpQuality": 80,
             "gifEncoder": std::env::var("VTG_ESTIMATE_GIF_ENCODER").unwrap_or_else(|_| "ffmpeg".to_owned())
         },
-        "keepSound": false
+        "keepSound": false,
+        "commands": {}
     }))
     .unwrap()
 }

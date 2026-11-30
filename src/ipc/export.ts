@@ -2,7 +2,12 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type { OutputSettings, FileType } from '../editor/lib/output-settings';
-import type { ClipCrop, ClipTrim, ExportRequest } from '../editor/lib/types';
+import type {
+  ClipCrop,
+  ClipTrim,
+  CommandEdit,
+  ExportRequest,
+} from '../editor/lib/types';
 import type { SourceInfo } from './probe';
 
 // Mirrors of the export slice's IPC types in src-tauri/src/export/domain/ (outcome.rs, memory.rs,
@@ -47,6 +52,8 @@ export type MemoryRequest = {
   trim?: ClipTrim;
   crop?: ClipCrop;
   settings: OutputSettings;
+  /** The request's edited commands; the file types they name are left out of the estimate. */
+  commands: ExportRequest['commands'];
 };
 
 export type MemoryEstimate = {
@@ -100,6 +107,19 @@ export function exportCommand(
   destination: string
 ): Promise<ExportCommand[]> {
   return invoke<ExportCommand[]>('export_command', { request, destination });
+}
+
+/**
+ * Checks `command` as `fileType`'s edited command in `request`, as Export would: resolves when
+ * Export would accept it, rejects with the ExportError it would give (`invalidRequest` with a
+ * reason naming the file type). `request.commands` is ignored. Runs nothing.
+ */
+export function checkExportCommand(
+  request: ExportRequest,
+  fileType: FileType,
+  command: CommandEdit
+): Promise<void> {
+  return invoke<void>('check_export_command', { request, fileType, command });
 }
 
 /** Stops the running export; its remaining outputs settle as `cancelled`. */

@@ -14,11 +14,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::export::application::estimate::{self, Estimates};
 use crate::export::application::session_outputs::SessionOutputs;
 use crate::export::application::{self, Environment, Exports};
-use crate::export::domain::command::{self, ExportCommand};
+use crate::export::domain::command::{self, CommandEdit, ExportCommand};
 use crate::export::domain::estimate::SizeEstimate;
 use crate::export::domain::memory::MemoryEstimate;
 use crate::export::domain::outcome::{DestinationError, ExportError, ExportOutput, OutputError};
 use crate::export::domain::plan::{ExportPlan, ExportRequest, MemoryRequest};
+use crate::export::domain::settings::FileType;
 use crate::export::infrastructure::clipboard;
 use crate::export::infrastructure::destination::{self, SavedDestination};
 use crate::export::infrastructure::memory;
@@ -63,11 +64,7 @@ pub async fn estimate_output_size(
     request: ExportRequest,
     on_estimate: Channel<SizeEstimate>,
 ) -> Result<Vec<SizeEstimate>, ExportError> {
-    // Trust boundary, as for run_export.
-    let source = PathBuf::from(&request.path);
-    if !source.is_absolute() || !source.is_file() {
-        return Err(ExportError::NotFound { path: request.path });
-    }
+    check_source(&request)?;
     let work_dir = temp_folder::session_dir(&TempFolder::default_root());
     // The samples go to the temp folder; the plan's destination is never written to.
     let plan = request.validate(work_dir.clone())?;
@@ -174,19 +171,39 @@ pub fn export_command(
     Ok(command::export_commands(&plan))
 }
 
+/// Checks `command` as `file_type`'s edited command in `request`, as the editor saves the edit:
+/// resolves when Export would accept it, rejects with the [`ExportError`] Export would give.
+/// `request`'s own edits are ignored; only `command` is checked. Runs nothing.
+#[tauri::command]
+pub fn check_export_command(
+    request: ExportRequest,
+    file_type: FileType,
+    command: CommandEdit,
+) -> Result<(), ExportError> {
+    check_source(&request)?;
+    request.check_command(file_type, command)
+}
+
 /// `request` checked into a plan exporting into `destination`.
 fn export_plan(request: ExportRequest, destination: String) -> Result<ExportPlan, ExportError> {
-    // Trust boundary: the request comes from the frontend. Requiring an absolute path to a file
-    // also keeps the source from reaching ffmpeg as an option (`-...`) or a protocol URL.
-    let source = PathBuf::from(&request.path);
-    if !source.is_absolute() || !source.is_file() {
-        return Err(ExportError::NotFound { path: request.path });
-    }
+    check_source(&request)?;
     let destination_dir = PathBuf::from(&destination);
     if !destination_dir.is_absolute() || !destination_dir.is_dir() {
         return Err(ExportError::DestinationNotFound { path: destination });
     }
     request.validate(destination_dir)
+}
+
+/// Trust boundary: the request comes from the frontend. Requiring an absolute path to a file also
+/// keeps the source from reaching ffmpeg as an option (`-...`) or a protocol URL.
+fn check_source(request: &ExportRequest) -> Result<(), ExportError> {
+    let source = Path::new(&request.path);
+    if !source.is_absolute() || !source.is_file() {
+        return Err(ExportError::NotFound {
+            path: request.path.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// Cancels the running export, if any: its ffmpeg is killed, its partial file deleted, and its

@@ -3,10 +3,12 @@
 //! naming helpers (`croppedSourceSize`, `outputSize`, `evenDown`, `outputSeconds`,
 //! `singlePassDownloadName`); the frontend's `output-settings.ts` mirrors the size ones.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::export::domain::command::{CommandEdit, CustomCommand};
 use crate::export::domain::outcome::ExportError;
 use crate::export::domain::settings::{
     Direction, FileType, Rotation, Settings, SettingsInput, Width, sound_drop_reason,
@@ -56,6 +58,10 @@ pub struct ExportRequest {
     /// frames exceed free memory and Windows will page. Absent means not accepted.
     #[serde(default)]
     pub accept_paging: bool,
+    /// The file types whose command the user edited, each with its edit, which replaces that
+    /// file type's whole command. Required, `{}` when nothing is edited, so a frontend that
+    /// forgets it fails loudly instead of silently dropping edits.
+    pub commands: BTreeMap<FileType, CommandEdit>,
 }
 
 /// What the memory estimate needs: everything that decides the output's frames, nothing about
@@ -67,6 +73,9 @@ pub struct MemoryRequest {
     pub trim: Option<Trim>,
     pub crop: Option<Crop>,
     pub settings: SettingsInput,
+    /// The request's edited commands. Only which file types have one is read: their frames are
+    /// whatever the user's arguments make, so the guard leaves them out.
+    pub commands: BTreeMap<FileType, CommandEdit>,
 }
 
 /// The frames an export makes: checked source info, selection, crop and settings, and the numbers
@@ -101,6 +110,9 @@ pub struct ExportPlan {
     pub destination: PathBuf,
     /// Run even when the held frames exceed free memory ([`ExportRequest::accept_paging`]).
     pub accept_paging: bool,
+    /// Ticked file types whose command the user replaced. They run these arguments in place of
+    /// the app's, and get no size estimate and no frame-memory guard.
+    pub commands: BTreeMap<FileType, CustomCommand>,
 }
 
 /// How far a trim's end may pass the probed duration and still count as the end: the player's
@@ -114,19 +126,38 @@ impl ExportRequest {
     /// folder the outputs go to. Paths must be absolute; whether they exist is the caller's I/O to
     /// check.
     pub fn validate(self, destination: PathBuf) -> Result<ExportPlan, ExportError> {
-        let source = PathBuf::from(&self.path);
-        if !source.is_absolute() {
-            return Err(ExportError::NotFound { path: self.path });
-        }
         if !destination.is_absolute() {
             return Err(ExportError::DestinationNotFound {
                 path: destination.display().to_string(),
             });
         }
+        self.into_plan(destination)
+    }
+
+    /// Checks `edit` as `file_type`'s command in this request, alone: the request's other edits
+    /// are dropped, so one file type's stale edit cannot refuse another's. The editor calls it as
+    /// an edit is saved. Every check [`Self::validate`] makes runs, through the same code, except
+    /// the destination's, which no edit depends on.
+    pub fn check_command(
+        mut self,
+        file_type: FileType,
+        edit: CommandEdit,
+    ) -> Result<(), ExportError> {
+        self.commands = BTreeMap::from([(file_type, edit)]);
+        // The plan is dropped unused, so its destination is never read.
+        self.into_plan(PathBuf::new()).map(drop)
+    }
+
+    fn into_plan(self, destination: PathBuf) -> Result<ExportPlan, ExportError> {
+        let source = PathBuf::from(&self.path);
+        if !source.is_absolute() {
+            return Err(ExportError::NotFound { path: self.path });
+        }
         let selection = Selection::validate(self.info, self.trim, self.crop, self.settings)?;
         if let Some(png) = &self.captions {
             check_caption_image(png, selection.size)?;
         }
+        let commands = check_commands(self.commands, &selection.settings, self.captions.is_some())?;
         let settings = &selection.settings;
         let keep_sound = self.keep_sound
             && selection.info.has_audio()
@@ -138,8 +169,30 @@ impl ExportRequest {
             captions: self.captions,
             destination,
             accept_paging: self.accept_paging,
+            commands,
         })
     }
+}
+
+/// Each edited command checked against the settings it will run under; the reason names the file
+/// type.
+fn check_commands(
+    edits: BTreeMap<FileType, CommandEdit>,
+    settings: &Settings,
+    captions: bool,
+) -> Result<BTreeMap<FileType, CustomCommand>, ExportError> {
+    edits
+        .into_iter()
+        .map(|(file_type, edit)| {
+            let name = file_type.name();
+            if !settings.file_types.contains(&file_type) {
+                return Err(invalid(format!("the {name} command: {name} is not ticked")));
+            }
+            CustomCommand::check(&edit, settings.piped_to_gifski(file_type), captions)
+                .map(|command| (file_type, command))
+                .map_err(|reason| invalid(format!("the {name} command: {reason}")))
+        })
+        .collect()
 }
 
 impl ExportPlan {
@@ -155,8 +208,21 @@ impl ExportPlan {
 }
 
 impl MemoryRequest {
+    /// The selection the frame-memory guard measures: the ticked file types without an edited
+    /// command, as [`ExportPlan::guarded_selection`] gives the run.
     pub fn validate(self) -> Result<Selection, ExportError> {
-        Selection::validate(self.info, self.trim, self.crop, self.settings)
+        let selection = Selection::validate(self.info, self.trim, self.crop, self.settings)?;
+        Ok(selection.only(|file_type| !self.commands.contains_key(&file_type)))
+    }
+}
+
+impl ExportPlan {
+    /// The selection making only the file types the app's own commands make: what the
+    /// frame-memory guard and the size estimate measure. An edited command's frames are whatever
+    /// its arguments make, which the app cannot know.
+    pub fn guarded_selection(&self) -> Selection {
+        self.selection
+            .only(|file_type| !self.commands.contains_key(&file_type))
     }
 }
 
@@ -196,6 +262,16 @@ impl Selection {
             selection_seconds,
             output_seconds,
         })
+    }
+
+    /// This selection making only the file types `keep` accepts.
+    pub fn only(&self, keep: impl Fn(FileType) -> bool) -> Selection {
+        let mut selection = self.clone();
+        selection
+            .settings
+            .file_types
+            .retain(|&file_type| keep(file_type));
+        selection
     }
 }
 

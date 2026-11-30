@@ -67,7 +67,8 @@ fn request(path: &Path, patch: Value) -> ExportRequest {
             "flipHorizontal": false, "flipVertical": false, "fileTypes": ["gif", "webp", "mp4"],
             "gifColors": 256, "gifDither": "sierra2_4a", "gifEncoder": "ffmpeg", "gifskiQuality": 90, "gifskiMotionQuality": 90, "plays": 0, "webpQuality": 80
         },
-        "keepSound": true
+        "keepSound": true,
+        "commands": {}
     });
     for (key, field) in patch.as_object().unwrap() {
         if key == "settings" {

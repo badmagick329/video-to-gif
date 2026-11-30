@@ -108,7 +108,7 @@ impl Estimates {
     }
 }
 
-/// Estimates each ticked file type of `plan` at once, passing each [`SizeEstimate`] to
+/// Estimates each ticked file type of `plan` without an edited command at once, passing each [`SizeEstimate`] to
 /// `on_estimate` as it settles. Returns them all in run order (GIF, WebP, MP4). `env.work_dir`
 /// receives the caption image and the samples, all deleted before this returns.
 pub fn estimate(
@@ -117,6 +117,9 @@ pub fn estimate(
     control: &EstimateControl,
     on_estimate: &(impl Fn(&SizeEstimate) + Sync),
 ) -> Vec<SizeEstimate> {
+    // A file type with an edited command gets no estimate: its size is whatever the user's
+    // arguments make, which a sample of the app's own command would not measure.
+    let file_types = plan.guarded_selection().settings.file_types;
     let captions = match plan
         .captions
         .as_deref()
@@ -126,10 +129,7 @@ pub fn estimate(
         Ok(captions) => captions,
         Err(err) => {
             let reason = format!("could not write the caption image: {err}");
-            return plan
-                .selection
-                .settings
-                .file_types
+            return file_types
                 .iter()
                 .map(|&file_type| {
                     let failed = SizeEstimate::Failed {
@@ -155,11 +155,11 @@ pub fn estimate(
     // does too, since its frames leave through ffmpeg's stdout for a gifski of its own.
     let (shared, own): (Vec<FileType>, Vec<FileType>) =
         if plan.selection.selection_seconds <= SHARED_MAX_SECONDS {
-            settings.file_types.iter().partition(|&&file_type| {
+            file_types.iter().partition(|&&file_type| {
                 file_type != FileType::Mp4 && !settings.piped_to_gifski(file_type)
             })
         } else {
-            (Vec::new(), settings.file_types.clone())
+            (Vec::new(), file_types)
         };
     let run = &run;
     let mut estimates: Vec<SizeEstimate> = thread::scope(|scope| {

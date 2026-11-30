@@ -18,6 +18,7 @@ const BYTES_PER_PIXEL: u64 = 4;
 /// frame for `paletteuse`, which waits for the palette made from the last one; `reverse` keeps
 /// another copy until the input ends, and Boomerang adds its forward half to the GIF queue. File
 /// types run one at a time, so the peak is the GIF run's whenever an ffmpeg GIF is ticked.
+/// `file_types` are those the app's own commands make; one with an edited command is left out.
 ///
 /// A gifski GIF streams: gifski picks a palette per frame and keeps only a short window of
 /// frames, so its memory does not grow with the selection. Measured with gifski 1.32.0 on the
@@ -25,6 +26,10 @@ const BYTES_PER_PIXEL: u64 = 4;
 /// frames, and at 244 and 320 MB at 1280 x 720 for 120 and 720 frames, where holding every frame
 /// would take 74 MB to 2.5 GB. Only ffmpeg's `reverse` in front of it holds the selection.
 pub fn held_copies(direction: Direction, file_types: &[FileType], gif_encoder: GifEncoder) -> u32 {
+    // Every ticked file type may run an edited command, which the guard leaves out.
+    if file_types.is_empty() {
+        return 0;
+    }
     let gif = file_types.contains(&FileType::Gif) && gif_encoder == GifEncoder::Ffmpeg;
     match direction {
         Direction::Forward => u32::from(gif),

@@ -53,4 +53,20 @@ export type ExportRequest = {
    * run whose held frames exceed free memory.
    */
   acceptPaging?: boolean;
+  /**
+   * Each file type whose command the user edited, with its edit, which replaces that file type's
+   * whole command. Always sent, `{}` when nothing is edited.
+   */
+  commands: Partial<Record<FileType, CommandEdit>>;
+};
+
+/**
+ * A file type's command as the user edited it in the Command tab (Rust's
+ * `export::domain::command::CommandEdit`): the token lines, without program names, using
+ * `{input}`, `{output}` and `{captions}` as whole arguments.
+ */
+export type CommandEdit = {
+  ffmpeg: string;
+  /** For a gifski GIF only, and then required. */
+  gifski?: string;
 };

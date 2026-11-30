@@ -12,9 +12,10 @@
 //! tested in one place.
 
 use std::ffi::OsString;
+use std::fmt;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::export::domain::args::{SinglePass, gifski_args, single_pass_args};
 use crate::export::domain::plan::ExportPlan;
@@ -138,6 +139,136 @@ pub fn export_commands(plan: &ExportPlan) -> Vec<ExportCommand> {
         .collect()
 }
 
+/// The longest line an edit may hold, in bytes: far past any command the app builds (its longest
+/// filter graphs run to a few hundred bytes), and about Windows' own command-line limit.
+pub const MAX_LINE_BYTES: usize = 32 * 1024;
+
+/// A file type's command as the user edited it in the Command tab: its token lines, without
+/// program names (`CommandEdit` in `src/editor/lib/types.ts`). Untrusted until
+/// [`CustomCommand::check`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CommandEdit {
+    pub ffmpeg: String,
+    /// For a gifski GIF only.
+    pub gifski: Option<String>,
+}
+
+/// What a token stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Token {
+    /// [`INPUT_TOKEN`].
+    Input,
+    /// [`OUTPUT_TOKEN`].
+    Output,
+    /// [`CAPTIONS_TOKEN`].
+    Captions,
+}
+
+impl Token {
+    fn parse(arg: &str) -> Option<Self> {
+        match arg {
+            INPUT_TOKEN => Some(Token::Input),
+            OUTPUT_TOKEN => Some(Token::Output),
+            CAPTIONS_TOKEN => Some(Token::Captions),
+            _ => None,
+        }
+    }
+}
+
+/// One argument of a checked [`CustomCommand`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Arg {
+    Text(String),
+    /// Replaced with the app's path when the command runs.
+    Token(Token),
+}
+
+/// A checked custom command: the arguments that replace a file type's whole command (trim input,
+/// filters and encoder), with tokens where the app's paths go. The programs, [`RUNNER_ARGS`] and
+/// the paths stay the app's (`docs/decisions/2026-11-30-editable-export-command.md`).
+///
+/// [`RUNNER_ARGS`]: crate::export::domain::args::RUNNER_ARGS
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomCommand {
+    pub ffmpeg: Vec<Arg>,
+    /// For a gifski GIF only.
+    pub gifski: Option<Vec<Arg>>,
+}
+
+impl CustomCommand {
+    /// `edit` checked for a file type made by gifski (`gifski`) or by ffmpeg alone, in a request
+    /// with or without a caption image (`captions`). The error is the problem, worded for the
+    /// user; the caller names the file type.
+    ///
+    /// Each token must be a whole argument, so the app's paths replace whole arguments and never
+    /// get glued to text the user wrote. `{input}` is read by ffmpeg once; `{output}` is written
+    /// once by whichever program makes the file; `{captions}` exists only when the request drew
+    /// captions.
+    pub fn check(edit: &CommandEdit, gifski: bool, captions: bool) -> Result<Self, String> {
+        match (gifski, &edit.gifski) {
+            (true, None) => return Err("a gifski GIF needs a gifski line".to_owned()),
+            (false, Some(_)) => return Err("only a gifski GIF has a gifski line".to_owned()),
+            _ => {}
+        }
+        let ffmpeg = parse_line("ffmpeg", &edit.ffmpeg)?;
+        let gifski_args = edit
+            .gifski
+            .as_deref()
+            .map(|line| parse_line("gifski", line))
+            .transpose()?;
+        let piped: &[Arg] = gifski_args.as_deref().unwrap_or_default();
+        let count =
+            |args: &[Arg], token| args.iter().filter(|arg| **arg == Arg::Token(token)).count();
+
+        if count(&ffmpeg, Token::Input) != 1 || count(piped, Token::Input) != 0 {
+            return Err(format!(
+                "{INPUT_TOKEN} must appear exactly once, in the ffmpeg line"
+            ));
+        }
+        let (writer, other, program) = if gifski {
+            (piped, &ffmpeg[..], "gifski")
+        } else {
+            (&ffmpeg[..], piped, "ffmpeg")
+        };
+        if count(writer, Token::Output) != 1 || count(other, Token::Output) != 0 {
+            return Err(format!(
+                "{OUTPUT_TOKEN} must appear exactly once, in the {program} line"
+            ));
+        }
+        let captions_used = count(&ffmpeg, Token::Captions) + count(piped, Token::Captions);
+        if captions_used > 0 && !captions {
+            return Err(format!(
+                "{CAPTIONS_TOKEN} needs captions, and this export has none"
+            ));
+        }
+        if captions_used > 1 {
+            return Err(format!("{CAPTIONS_TOKEN} may appear at most once"));
+        }
+        Ok(Self {
+            ffmpeg,
+            gifski: gifski_args,
+        })
+    }
+}
+
+/// One line of an edit, for `program`, split into arguments with the tokens recognised.
+fn parse_line(program: &str, line: &str) -> Result<Vec<Arg>, String> {
+    if line.len() > MAX_LINE_BYTES {
+        return Err(format!("the {program} line is longer than 32 KiB"));
+    }
+    let words = split(line).map_err(|err| format!("the {program} line: {err}"))?;
+    words
+        .into_iter()
+        .map(|word| match Token::parse(&word) {
+            Some(token) => Ok(Arg::Token(token)),
+            None if TOKENS.iter().any(|token| word.contains(token)) => Err(format!(
+                "`{word}` in the {program} line: a token must be a whole argument"
+            )),
+            None => Ok(Arg::Text(word)),
+        })
+        .collect()
+}
+
 /// `args` as one line that [`split`] turns back into exactly `args`, and that runs unchanged when
 /// pasted after the program name into PowerShell 7 or cmd.
 ///
@@ -203,21 +334,35 @@ fn push_backslashes(line: &mut String, count: usize) {
     line.extend(std::iter::repeat_n('\\', count));
 }
 
-/// Why a line could not be split into arguments. Nothing is refused yet; VTG-18, which parses
-/// the user's edits, adds what it must refuse (an unclosed quote, a NUL).
+/// Why a line could not be split into arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SplitError {}
+pub enum SplitError {
+    /// A `"` opened quoting that the line never closes. Windows would run the quoted text to the
+    /// end of the line; for a user's edit that is almost always a typo, so it is refused.
+    UnclosedQuote,
+    /// A NUL character, which no process argument can carry.
+    Nul,
+}
+
+impl fmt::Display for SplitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SplitError::UnclosedQuote => f.write_str("a quote is never closed"),
+            SplitError::Nul => f.write_str("it holds a NUL character"),
+        }
+    }
+}
 
 /// The arguments in `line`, by the `CommandLineToArgvW` rules for every argument after the
 /// program name: spaces and tabs separate arguments outside quotes; `"` opens and closes quoting
-/// and is dropped; inside quotes `""` is a literal `"` that also closes them; 2n backslashes before a `"` are n
-/// backslashes and the `"` quotes, 2n+1 are n backslashes and a literal `"`; backslashes before
-/// anything else are literal. The inverse of [`render`].
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "VTG-18 parses the user's edits with it")
-)]
+/// and is dropped; inside quotes `""` is a literal `"` that also closes them; 2n backslashes
+/// before a `"` are n backslashes and the `"` quotes, 2n+1 are n backslashes and a literal `"`;
+/// backslashes before anything else are literal. The inverse of [`render`]. Refuses a line Windows
+/// would still split but no argument list can mean: an unclosed quote, a NUL.
 pub fn split(line: &str) -> Result<Vec<String>, SplitError> {
+    if line.contains('\0') {
+        return Err(SplitError::Nul);
+    }
     let mut args = Vec::new();
     let mut chars = line.chars().peekable();
     loop {
@@ -263,6 +408,9 @@ pub fn split(line: &str) -> Result<Vec<String>, SplitError> {
                     chars.next();
                 }
             }
+        }
+        if quoted {
+            return Err(SplitError::UnclosedQuote);
         }
         args.push(arg);
     }

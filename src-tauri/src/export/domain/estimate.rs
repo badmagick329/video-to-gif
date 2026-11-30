@@ -254,6 +254,7 @@ mod tests {
             },
             "trim": trim.map(|(start, end)| json!({ "start": start, "end": end })),
             "settings": settings,
+            "commands": {},
         });
         serde_json::from_value::<MemoryRequest>(request)
             .unwrap()

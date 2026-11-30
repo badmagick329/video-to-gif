@@ -45,7 +45,8 @@ fn plan(patch: Value) -> ExportPlan {
             "gifDither": "sierra2_4a", "gifEncoder": "ffmpeg", "gifskiQuality": 90,
             "gifskiMotionQuality": 90, "plays": 0, "webpQuality": 80, "keepSound": false
         },
-        "keepSound": false
+        "keepSound": false,
+        "commands": {}
     });
     merge(&mut request, patch);
     serde_json::from_value::<ExportRequest>(request)
@@ -303,9 +304,20 @@ fn splitting_follows_the_windows_rules() {
     assert_eq!(split(r#""a\\" b"#), [r"a\", "b"]);
     assert_eq!(split(r#""" x"#), ["", "x"]);
     // `""` inside quotes is a `"` and closes them, so the space ends the argument.
-    assert_eq!(split(r#""a""b c" d"#), [r#"a"b"#, "c d"]);
-    // An unclosed quote runs to the end of the line.
-    assert_eq!(split(r#"a "b c"#), ["a", "b c"]);
+    assert_eq!(split(r#""a""b c" d""#), [r#"a"b"#, "c d"]);
+}
+
+#[test]
+fn a_line_no_argument_list_can_mean_is_refused() {
+    // Windows would run an unclosed quote to the end of the line; in an edit it is a typo.
+    assert_eq!(super::split(r#"a "b c"#), Err(SplitError::UnclosedQuote));
+    assert_eq!(
+        super::split(r#"-i {input} "x"#),
+        Err(SplitError::UnclosedQuote)
+    );
+    assert_eq!(super::split("-i a\0b"), Err(SplitError::Nul));
+    // `""` inside quotes closes them, so this one is closed.
+    assert_eq!(super::split(r#""a""b"#), Ok(vec![r#"a"b"#.to_owned()]));
 }
 
 /// Windows' own split of `line` as the arguments after a program name.
@@ -359,7 +371,13 @@ fn splitting_agrees_with_command_line_to_argv_w() {
         r#"C:\dir\ "C:\my dir\\" "C:\x\""#,
     ];
     for line in lines {
-        assert_eq!(split(line).unwrap(), windows_split(line), "{line}");
+        // Windows runs an unclosed quote to the end of the line, which `split` refuses; closing
+        // it there must give Windows' arguments.
+        let args = match split(line) {
+            Err(SplitError::UnclosedQuote) => split(&format!("{line}\"")).unwrap(),
+            other => other.unwrap(),
+        };
+        assert_eq!(args, windows_split(line), "{line}");
     }
     // And on every line the renderer makes.
     for (what, plan) in plans() {

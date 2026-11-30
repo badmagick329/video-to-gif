@@ -158,7 +158,8 @@ fn request(source: &Source, patch: Value) -> ExportRequest {
             "captionSize": 12, "fileTypes": ["gif", "webp", "mp4"], "gifColors": 256,
             "gifDither": "sierra2_4a", "gifEncoder": "ffmpeg", "gifskiQuality": 90, "gifskiMotionQuality": 90, "plays": 0, "webpQuality": 80, "keepSound": false
         },
-        "keepSound": false
+        "keepSound": false,
+        "commands": {}
     });
     merge(&mut value, patch);
     serde_json::from_value(value).unwrap()

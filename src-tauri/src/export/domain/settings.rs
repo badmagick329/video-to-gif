@@ -28,6 +28,15 @@ impl FileType {
             FileType::Mp4 => "mp4",
         }
     }
+
+    /// The name a message gives it.
+    pub fn name(self) -> &'static str {
+        match self {
+            FileType::Gif => "GIF",
+            FileType::Webp => "WebP",
+            FileType::Mp4 => "MP4",
+        }
+    }
 }
 
 /// How the selection plays: as recorded, backward, or forward then backward.

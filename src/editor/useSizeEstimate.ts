@@ -63,6 +63,7 @@ export async function exportRequest(
     settings: { ...settings, fileTypes },
     keepSound: keepSound(settings, info),
     captions,
+    commands: {},
   };
 }
 

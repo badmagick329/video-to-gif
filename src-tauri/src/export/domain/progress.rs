@@ -122,7 +122,8 @@ mod tests {
                 "flipHorizontal": false, "flipVertical": false, "fileTypes": ["gif"],
                 "gifColors": 256, "gifDither": "sierra2_4a", "gifskiQuality": 90, "gifskiMotionQuality": 90, "plays": 0, "webpQuality": 80,
                 "gifEncoder": encoder
-            }
+            },
+            "commands": {}
         }))
         .unwrap();
         request.validate().unwrap()

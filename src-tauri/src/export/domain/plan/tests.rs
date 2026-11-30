@@ -29,7 +29,8 @@ fn request() -> Value {
             "captionSize": 12, "fileTypes": ["gif"], "gifColors": 256,
             "gifDither": "sierra2_4a", "gifEncoder": "ffmpeg", "gifskiQuality": 90, "gifskiMotionQuality": 90, "plays": 0, "webpQuality": 80, "keepSound": false
         },
-        "keepSound": false
+        "keepSound": false,
+        "commands": {}
     })
 }
 
@@ -374,4 +375,273 @@ fn the_memory_estimate_refuses_what_free_memory_cannot_hold() {
     let unknown = MemoryEstimate::new(&selection, None);
     assert!(unknown.fits);
     assert_eq!(unknown.limit_seconds, None);
+}
+// Edited commands.
+
+/// MP4's default command, as the Command tab shows it, with `-crf 17`.
+const MP4_EDIT: &str = "-i {input} -filter_complex [0:v]fps=15,scale=480:-2:flags=lanczos,format=yuv420p[out] -map [out] -c:v libx264 -crf 17 -an {output}";
+
+/// A request ticking GIF and MP4 with `commands`, plus `patch`.
+fn edited(commands: Value, patch: Value) -> Value {
+    let mut value = with(json!({ "settings": { "fileTypes": ["gif", "mp4"] } }));
+    merge(&mut value, patch);
+    value["commands"] = commands;
+    value
+}
+
+/// The reason an MP4 edit of `ffmpeg` is refused.
+fn mp4_refused(ffmpeg: &str) -> String {
+    refused(json!({ "mp4": { "ffmpeg": ffmpeg } }), json!({}))
+}
+
+fn refused(commands: Value, patch: Value) -> String {
+    match validate(edited(commands, patch)) {
+        Err(ExportError::InvalidRequest { reason }) => reason,
+        other => panic!("expected an invalid request, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_edit_is_split_into_arguments_with_the_tokens_recognised() {
+    use crate::export::domain::command::{Arg, Token};
+    let plan = validate(edited(json!({ "mp4": { "ffmpeg": MP4_EDIT } }), json!({}))).unwrap();
+    assert_eq!(
+        plan.commands.keys().copied().collect::<Vec<_>>(),
+        [FileType::Mp4]
+    );
+    let mp4 = &plan.commands[&FileType::Mp4];
+    assert_eq!(
+        mp4.ffmpeg[..2],
+        [Arg::Text("-i".into()), Arg::Token(Token::Input)]
+    );
+    assert_eq!(mp4.ffmpeg.last(), Some(&Arg::Token(Token::Output)));
+    assert!(mp4.ffmpeg.contains(&Arg::Text("17".into())));
+    assert_eq!(mp4.gifski, None);
+    // Nothing edited is the plain export.
+    assert!(plan_with_no_edits().commands.is_empty());
+}
+
+fn plan_with_no_edits() -> ExportPlan {
+    validate(edited(json!({}), json!({}))).unwrap()
+}
+
+#[test]
+fn the_commands_field_is_required() {
+    let mut value = request();
+    value.as_object_mut().unwrap().remove("commands");
+    assert!(serde_json::from_value::<ExportRequest>(value).is_err());
+}
+
+#[test]
+fn an_edit_for_an_unticked_file_type_is_refused() {
+    assert_eq!(
+        refused(
+            json!({ "webp": { "ffmpeg": "-i {input} {output}" } }),
+            json!({})
+        ),
+        "the WebP command: WebP is not ticked"
+    );
+}
+
+#[test]
+fn a_line_too_long_or_unreadable_is_refused() {
+    let long = format!(
+        "-i {{input}} -metadata comment={} {{output}}",
+        "x".repeat(32 * 1024)
+    );
+    assert_eq!(
+        mp4_refused(&long),
+        "the MP4 command: the ffmpeg line is longer than 32 KiB"
+    );
+    assert_eq!(
+        mp4_refused("-i {input} -metadata \"title=x {output}"),
+        "the MP4 command: the ffmpeg line: a quote is never closed"
+    );
+    assert_eq!(
+        mp4_refused("-i {input} -metadata title=\0 {output}"),
+        "the MP4 command: the ffmpeg line: it holds a NUL character"
+    );
+}
+
+#[test]
+fn input_must_appear_once_in_the_ffmpeg_line() {
+    let reason = "the MP4 command: {input} must appear exactly once, in the ffmpeg line";
+    assert_eq!(mp4_refused("-c:v libx264 {output}"), reason);
+    assert_eq!(mp4_refused("-i {input} -i {input} {output}"), reason);
+    let gifski = json!({ "settings": { "gifEncoder": "gifski" } });
+    assert_eq!(
+        refused(
+            json!({ "gif": { "ffmpeg": "-f yuv4mpegpipe -", "gifski": "-o {output} {input}" } }),
+            gifski
+        ),
+        "the GIF command: {input} must appear exactly once, in the ffmpeg line"
+    );
+}
+
+#[test]
+fn output_must_appear_once_where_the_file_is_written() {
+    let reason = "the MP4 command: {output} must appear exactly once, in the ffmpeg line";
+    assert_eq!(mp4_refused("-i {input} -c:v libx264"), reason);
+    assert_eq!(mp4_refused("-i {input} {output} {output}"), reason);
+    // A gifski GIF's ffmpeg writes frames to stdout; gifski writes the file.
+    let gifski = json!({ "settings": { "gifEncoder": "gifski" } });
+    let reason = "the GIF command: {output} must appear exactly once, in the gifski line";
+    assert_eq!(
+        refused(
+            json!({ "gif": { "ffmpeg": "-i {input} -f yuv4mpegpipe {output}", "gifski": "-o out.gif -" } }),
+            gifski.clone()
+        ),
+        reason
+    );
+    assert_eq!(
+        refused(
+            json!({ "gif": { "ffmpeg": "-i {input} -f yuv4mpegpipe {output}", "gifski": "-o {output} -" } }),
+            gifski.clone()
+        ),
+        reason
+    );
+    validate(edited(
+        json!({ "gif": { "ffmpeg": "-i {input} -f yuv4mpegpipe -", "gifski": "--quality 50 -o {output} -" } }),
+        gifski,
+    ))
+    .unwrap();
+}
+
+#[test]
+fn captions_appear_at_most_once_and_only_with_a_caption_image() {
+    let with_captions = json!({ "captions": png(480, 270) });
+    assert_eq!(
+        mp4_refused("-i {input} -i {captions} {output}"),
+        "the MP4 command: {captions} needs captions, and this export has none"
+    );
+    assert_eq!(
+        refused(
+            json!({ "mp4": { "ffmpeg": "-i {input} -i {captions} -i {captions} {output}" } }),
+            with_captions.clone()
+        ),
+        "the MP4 command: {captions} may appear at most once"
+    );
+    let plan = validate(edited(
+        json!({ "mp4": { "ffmpeg": "-i {input} -i {captions} {output}" } }),
+        with_captions.clone(),
+    ))
+    .unwrap();
+    assert_eq!(plan.commands.len(), 1);
+    // Leaving the captions out is the user's choice.
+    validate(edited(
+        json!({ "mp4": { "ffmpeg": MP4_EDIT } }),
+        with_captions,
+    ))
+    .unwrap();
+}
+
+#[test]
+fn a_gifski_line_comes_exactly_with_a_gifski_gif() {
+    assert_eq!(
+        refused(
+            json!({ "gif": { "ffmpeg": "-i {input} -f yuv4mpegpipe -" } }),
+            json!({ "settings": { "gifEncoder": "gifski" } })
+        ),
+        "the GIF command: a gifski GIF needs a gifski line"
+    );
+    assert_eq!(
+        refused(
+            json!({ "gif": { "ffmpeg": "-i {input} {output}", "gifski": "-o x.gif -" } }),
+            json!({})
+        ),
+        "the GIF command: only a gifski GIF has a gifski line"
+    );
+    assert_eq!(
+        refused(
+            json!({ "mp4": { "ffmpeg": MP4_EDIT, "gifski": "-o x.gif -" } }),
+            json!({ "settings": { "gifEncoder": "gifski" } })
+        ),
+        "the MP4 command: only a gifski GIF has a gifski line"
+    );
+}
+
+#[test]
+fn a_token_must_be_a_whole_argument() {
+    assert_eq!(
+        mp4_refused("-i {input}.mp4 {output}"),
+        "the MP4 command: `{input}.mp4` in the ffmpeg line: a token must be a whole argument"
+    );
+    assert_eq!(
+        mp4_refused("-i={input} {output}"),
+        "the MP4 command: `-i={input}` in the ffmpeg line: a token must be a whole argument"
+    );
+    assert_eq!(
+        mp4_refused("-i {input} \"C:\\out\\{output}\""),
+        "the MP4 command: `C:\\out\\{output}` in the ffmpeg line: a token must be a whole argument"
+    );
+}
+
+#[test]
+fn checking_an_edit_checks_it_alone_against_the_rest_of_the_request() {
+    let request = |commands: Value| {
+        serde_json::from_value::<ExportRequest>(edited(commands, json!({}))).unwrap()
+    };
+    let edit = |ffmpeg: &str| CommandEdit {
+        ffmpeg: ffmpeg.to_owned(),
+        gifski: None,
+    };
+    // Another file type's broken edit does not refuse this one.
+    let stale = json!({ "gif": { "ffmpeg": "-i {input}" } });
+    assert_eq!(
+        request(stale.clone()).check_command(FileType::Mp4, edit(MP4_EDIT)),
+        Ok(())
+    );
+    assert_eq!(
+        request(stale).check_command(FileType::Mp4, edit("-i {input}")),
+        Err(ExportError::InvalidRequest {
+            reason: "the MP4 command: {output} must appear exactly once, in the ffmpeg line"
+                .to_owned()
+        })
+    );
+    // The rest of the request is still checked.
+    let mut bad_trim = request(json!({}));
+    bad_trim.trim = Some(Trim {
+        start: 3.0,
+        end: 2.0,
+    });
+    assert!(matches!(
+        bad_trim.check_command(FileType::Mp4, edit(MP4_EDIT)),
+        Err(ExportError::InvalidRequest { .. })
+    ));
+    assert_eq!(
+        request(json!({})).check_command(FileType::Webp, edit(MP4_EDIT)),
+        Err(ExportError::InvalidRequest {
+            reason: "the WebP command: WebP is not ticked".to_owned()
+        })
+    );
+}
+
+#[test]
+fn an_edited_file_type_is_left_out_of_the_frame_memory_guard() {
+    // A reversed GIF and MP4: the GIF's palette and `reverse` hold two copies of each frame.
+    let memory = |commands: Value| {
+        let value = edited(commands, json!({ "settings": { "direction": "reverse" } }));
+        let request: MemoryRequest = serde_json::from_value(value.clone()).unwrap();
+        let from_memory_request = MemoryEstimate::new(&request.validate().unwrap(), None);
+        let plan = validate(value).unwrap();
+        let from_plan = MemoryEstimate::new(&plan.guarded_selection(), None);
+        assert_eq!(from_memory_request, from_plan);
+        from_plan.held_bytes
+    };
+    let frame = 480 * 270 * 4;
+    let frames = 150;
+    assert_eq!(memory(json!({})), frames * frame * 2);
+    // With the GIF edited, only MP4's `reverse` holds frames.
+    assert_eq!(
+        memory(json!({ "gif": { "ffmpeg": "-i {input} {output}" } })),
+        frames * frame
+    );
+    // With both edited, nothing the app can measure holds any.
+    assert_eq!(
+        memory(json!({
+            "gif": { "ffmpeg": "-i {input} {output}" },
+            "mp4": { "ffmpeg": MP4_EDIT }
+        })),
+        0
+    );
 }

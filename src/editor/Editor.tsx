@@ -48,7 +48,7 @@ export default function Editor({ tools }: { tools: Tools }) {
   const open = state.stage === 'open' ? state : null;
   const saveTo = useDestination(open ? open.path : null);
   const memory = useMemoryEstimate(
-    open ? { info: open.info, ...edit, settings } : null
+    open ? { info: open.info, ...edit, settings, commands: {} } : null
   );
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
