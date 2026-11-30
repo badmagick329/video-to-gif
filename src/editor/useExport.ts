@@ -72,8 +72,11 @@ function summary(outputs: readonly ExportOutput[], folder: string): ExportNotice
   return { text: `Saved ${labels(done)} to ${folder}.`, failed: false };
 }
 
-/** Words an ExportError, which stops a run before any file type starts. */
-function startFailure(error: unknown): ExportNotice {
+/**
+ * Words an ExportError, which stops a run before any file type starts. The Command tab words
+ * `export_command`'s refusals with it too, since that command validates as `run_export` does.
+ */
+export function startFailure(error: unknown): ExportNotice {
   if (!isExportError(error))
     return { text: 'Exporting failed.', details: String(error), failed: true };
   switch (error.kind) {

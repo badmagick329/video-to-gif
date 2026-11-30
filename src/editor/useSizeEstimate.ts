@@ -15,7 +15,7 @@ import { hasAudio, type SourceInfo } from '../ipc/probe';
 import { OutputSettings, FileType, fileTypeOrder } from './lib/output-settings';
 import { hasCaptions, renderCaptionImage } from './lib/captions';
 import type { Size } from './lib/output-preview';
-import type { ClipCrop, ClipTrim } from './lib/types';
+import type { ClipCrop, ClipTrim, ExportRequest } from './lib/types';
 
 /**
  * How long the selection, crop and settings must stay still before an estimate starts. Sliders
@@ -41,6 +41,30 @@ export type EstimateInput = {
   /** The exact output size, which the caption image is drawn at. */
   size: Size;
 };
+
+/**
+ * The `ExportRequest` for `fileTypes` (in `fileTypeOrder`) of `input`, as the size estimate, the
+ * Command tab and Export all send it: captions drawn to a PNG at the exact output size, and sound
+ * kept only when the source has some.
+ */
+export async function exportRequest(
+  input: EstimateInput,
+  fileTypes: FileType[]
+): Promise<ExportRequest> {
+  const { path, info, trim, crop, settings, size } = input;
+  const captions = hasCaptions(settings)
+    ? ((await renderCaptionImage(settings, size)) ?? undefined)
+    : undefined;
+  return {
+    path,
+    info,
+    trim,
+    crop,
+    settings: { ...settings, fileTypes },
+    keepSound: keepSound(settings, info),
+    captions,
+  };
+}
 
 /**
  * What each file type's size depends on, as comparable strings. A change reruns only the file
@@ -147,23 +171,9 @@ export function useSizeEstimate(
         }));
       };
       try {
-        const { path, info, trim, crop, settings, size } = input;
-        const captions = hasCaptions(settings)
-          ? ((await renderCaptionImage(settings, size)) ?? undefined)
-          : undefined;
+        const request = await exportRequest(input, fileTypes);
         if (run !== generation.current) return;
-        const settled = await estimateOutputSize(
-          {
-            path,
-            info,
-            trim,
-            crop,
-            settings: { ...settings, fileTypes },
-            keepSound: keepSound(settings, info),
-            captions,
-          },
-          record
-        );
+        const settled = await estimateOutputSize(request, record);
         // The channel delivers each as it settles; this catches any it dropped.
         settled.forEach(record);
       } catch {

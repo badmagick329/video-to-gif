@@ -8,7 +8,13 @@ import type { MemoryEstimate } from '../ipc/export';
 import { hasAudio } from '../ipc/probe';
 import type { ExportNotice } from './useExport';
 import type { ExportJob } from './lib/export-run';
-import { usePlaying, useSizeEstimate, type FileTypeEstimate } from './useSizeEstimate';
+import {
+  exportRequest,
+  usePlaying,
+  useSizeEstimate,
+  type FileTypeEstimate,
+} from './useSizeEstimate';
+import CommandTab from './CommandTab';
 import { fileName, type OpenSource } from './useSource';
 import { useClipShortcuts } from './useClipShortcuts';
 import VideoTrimmer from './VideoTrimmer';
@@ -31,7 +37,6 @@ import {
   outputSeconds,
   outputSize,
 } from './lib/output-settings';
-import { hasCaptions, renderCaptionImage } from './lib/captions';
 import type { Size } from './lib/output-preview';
 import {
   ClipCrop,
@@ -113,11 +118,10 @@ export default function SourceEditor({
   const seconds = outputSeconds(selectionSeconds, settings);
   const frames = frameCount(seconds, settings.fps);
   const playing = usePlaying(video);
+  // What the estimate, the Command tab and Export each build their request from.
+  const requestInput = { path, info, trim, crop, settings, size };
   // Estimates are background work: they wait while the video plays or an export runs.
-  const estimates = useSizeEstimate(
-    { path, info, trim, crop, settings, size },
-    playing || converting
-  );
+  const estimates = useSizeEstimate(requestInput, playing || converting);
   const paging = memory !== null && !memory.fits;
   const canExport =
     !converting && settings.fileTypes.length > 0 && destination !== null;
@@ -130,20 +134,9 @@ export default function SourceEditor({
     setNotice(null);
     setPreparing(true);
     try {
-      const captions = hasCaptions(settings)
-        ? ((await renderCaptionImage(settings, size)) ?? undefined)
-        : undefined;
+      const request = await exportRequest(requestInput, fileTypes);
       const exporting = onExport(
-        {
-          path,
-          info,
-          trim,
-          crop,
-          settings: { ...settings, fileTypes },
-          keepSound: settings.keepSound && hasAudio(info),
-          captions,
-          acceptPaging: paging,
-        },
+        { ...request, acceptPaging: paging },
         destination.folder,
         readyEstimates(estimates)
       );
@@ -244,6 +237,11 @@ export default function SourceEditor({
         results={results}
         job={job}
         onCancel={onCancel}
+        command={
+          destination && (
+            <CommandTab input={requestInput} destination={destination.folder} />
+          )
+        }
         output={
           // A fieldset defaults to min-width: min-content, so without min-w-0
           // wide settings rows push past the column instead of shrinking.

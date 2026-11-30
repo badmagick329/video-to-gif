@@ -3,15 +3,17 @@ import { ReactNode, useId, useState } from 'react';
 import { RunProgress } from './ExportFooter';
 import RunningCard from './RunningCard';
 import SessionResults from './SessionResults';
+import { NoCommand } from './CommandTab';
 import type { ExportJob } from './lib/export-run';
 import type { SessionResult } from './lib/types';
 
-type Tab = 'output' | 'exports';
+type Tab = 'output' | 'exports' | 'command';
 
 /**
  * The docked panel on the window's right, spanning the viewer and the timeline. The Output tab
  * holds the output settings over the pinned export footer; the Exports tab holds the running
- * export's card and what this session made. Only the tab's body scrolls.
+ * export's card and what this session made; the Command tab the ffmpeg command each ticked file
+ * type's export runs. Only the tab's body scrolls.
  */
 export default function Inspector({
   output,
@@ -19,6 +21,7 @@ export default function Inspector({
   results,
   job,
   onCancel,
+  command,
 }: {
   /** The Output tab's settings, or what stands in for them with nothing open. */
   output: ReactNode;
@@ -28,6 +31,8 @@ export default function Inspector({
   /** The running export, which may have started before this clip was opened. */
   job: ExportJob | null;
   onCancel: () => void;
+  /** The Command tab's commands; with nothing open, the tab says what it will show. */
+  command?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('output');
   const id = useId();
@@ -37,6 +42,7 @@ export default function Inspector({
   const tabs: Array<{ value: Tab; label: string; badge?: number }> = [
     { value: 'output', label: 'Output' },
     { value: 'exports', label: 'Exports', badge: outputs || undefined },
+    { value: 'command', label: 'Command' },
   ];
   return (
     <aside
@@ -72,7 +78,7 @@ export default function Inspector({
           </button>
         ))}
       </div>
-      {/* Both panels stay mounted, so the Output tab keeps its open sections and the footer
+      {/* The Output and Exports panels stay mounted, so the Output tab keeps its open sections and the footer
           its last notice while the Exports tab is shown. */}
       <div
         role='tabpanel'
@@ -102,6 +108,17 @@ export default function Inspector({
             <RunProgress job={job} onCancel={onCancel} />
           </div>
         )}
+      </div>
+      <div
+        role='tabpanel'
+        id={`${id}-command-panel`}
+        aria-labelledby={`${id}-command`}
+        hidden={tab !== 'command'}
+        className={tab === 'command' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+      >
+        {/* Mounted only while shown, so the commands are fetched only when someone looks at
+            them; there is nothing on this tab worth keeping across a switch. */}
+        {tab === 'command' && (command ?? <NoCommand />)}
       </div>
     </aside>
   );
