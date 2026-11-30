@@ -98,7 +98,8 @@ impl fmt::Display for ExportError {
 
 impl std::error::Error for ExportError {}
 
-/// Why Open, Show in folder or Copy refused a path. Serialized with a `kind` tag.
+/// Why Open, Show in folder or Copy refused a path, or the Command tab's Copy its text.
+/// Serialized with a `kind` tag.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(
     tag = "kind",
@@ -113,7 +114,8 @@ pub enum OutputError {
     Missing { path: String },
     /// The shell refused to open or show it.
     ShellFailed { reason: String },
-    /// The clipboard could not be opened or written, usually because another program held it.
+    /// The clipboard could not be opened or written, usually because another program held it, or
+    /// the text to copy held a NUL or was too long.
     ClipboardFailed { reason: String },
 }
 

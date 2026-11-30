@@ -221,6 +221,15 @@ export function copyOutput(path: string): Promise<void> {
 }
 
 /**
+ * Puts `text` on the Windows clipboard as text. Goes through Rust because WebView2's
+ * navigator.clipboard asks for permission on first use and fails while the window lacks focus.
+ * Rejects with an OutputError of kind `clipboardFailed`.
+ */
+export function copyText(text: string): Promise<void> {
+  return invoke<void>('copy_text', { text });
+}
+
+/**
  * The folder picked with Save to on this or an earlier launch, or null when none was picked or
  * it no longer exists (outputs then go beside the source).
  */

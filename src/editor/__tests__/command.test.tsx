@@ -181,20 +181,35 @@ test('an answer for earlier settings never replaces the latest one', async () =>
 });
 
 test('Copy puts the runnable line on the clipboard and says so', async () => {
-  const writeText = vi.fn(async () => {});
-  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   openEditor();
+  tauri.commands.copy_text = async () => {};
   showTab('Command');
   await wait(0);
 
   const copy = screen.getByRole('button', { name: 'Copy the GIF command' });
   await act(async () => fireEvent.click(copy));
-  expect(writeText).toHaveBeenCalledWith(
-    'ffmpeg -i C:/videos/clip.mp4 -vf fps=15 C:/videos\\clip.gif'
-  );
+  expect(invoked('copy_text').map(([, args]) => args)).toEqual([
+    { text: 'ffmpeg -i C:/videos/clip.mp4 -vf fps=15 C:/videos\\clip.gif' },
+  ]);
   expect(copy).toHaveTextContent('Copied');
   await wait(1500);
   expect(copy).toHaveTextContent('Copy');
+});
+
+test('a Copy the clipboard refuses says why under the block', async () => {
+  openEditor();
+  tauri.commands.copy_text = async () => {
+    throw { kind: 'clipboardFailed', reason: 'Access is denied.' };
+  };
+  showTab('Command');
+  await wait(0);
+
+  const copy = screen.getByRole('button', { name: 'Copy the GIF command' });
+  await act(async () => fireEvent.click(copy));
+  expect(copy).toHaveTextContent('Copy');
+  expect(within(block('GIF')).getByRole('alert')).toHaveTextContent(
+    'The clipboard is busy or refused the command: Access is denied.'
+  );
 });
 
 test('the {captions} note appears only when the request has captions', async () => {

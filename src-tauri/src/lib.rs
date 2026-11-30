@@ -45,6 +45,7 @@ pub fn run() {
             export::presentation::open_output,
             export::presentation::show_output_in_folder,
             export::presentation::copy_output,
+            export::presentation::copy_text,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

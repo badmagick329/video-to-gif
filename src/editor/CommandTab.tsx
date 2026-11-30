@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import {
   checkExportCommand,
+  copyText,
   isExportError,
+  isOutputError,
   type ExportCommand,
 } from '../ipc/export';
 import CommandEditDialog from './CommandEditDialog';
@@ -209,10 +211,16 @@ function CommandBlock({
   const copy = () => {
     setProblem('');
     setCopied(false);
-    navigator.clipboard.writeText(command.runnable).then(
+    copyText(command.runnable).then(
       () => setCopied(true),
       (error: unknown) =>
-        setProblem(`The clipboard refused the command: ${String(error)}`)
+        setProblem(
+          `The clipboard is busy or refused the command: ${
+            isOutputError(error) && error.kind === 'clipboardFailed'
+              ? error.reason
+              : String(error)
+          }`
+        )
     );
   };
 

@@ -288,6 +288,19 @@ pub async fn copy_output(
         .map_err(|reason| OutputError::ClipboardFailed { reason })
 }
 
+/// Puts `text` on the clipboard as text (`CF_UNICODETEXT`), for the Command tab's Copy. Rejects
+/// with `clipboardFailed` when the clipboard stays busy, or when the text holds a NUL or exceeds
+/// [`clipboard::MAX_TEXT_BYTES`]: the text comes from the webview, so it is checked before the
+/// clipboard is opened.
+#[tauri::command]
+pub async fn copy_text(text: String) -> Result<(), OutputError> {
+    // Opening a clipboard another program holds is retried with short sleeps.
+    tauri::async_runtime::spawn_blocking(move || clipboard::copy_text(&text))
+        .await
+        .expect("clipboard task panicked")
+        .map_err(|reason| OutputError::ClipboardFailed { reason })
+}
+
 /// Runs a shell call off the async runtime's workers: it initialises COM and may wait on Explorer.
 async fn shell(
     call: impl FnOnce() -> Result<(), tauri_plugin_opener::Error> + Send + 'static,
