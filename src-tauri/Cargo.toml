@@ -35,3 +35,7 @@ windows-sys = { version = "0.61.2", features = [
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[target.'cfg(windows)'.dev-dependencies]
+# Windows' own CommandLineToArgvW, the oracle the Command tab's line splitter is tested against.
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell"] }

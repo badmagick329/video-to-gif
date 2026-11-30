@@ -122,8 +122,7 @@ pub fn windowed_sample_args(pass: &SinglePass<'_>, windows: &[InputTrim]) -> Vec
 /// What a run writes to stdout as it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Report {
-    /// Nothing: mgck's command, the tests' reference.
-    #[cfg(test)]
+    /// Nothing: mgck's command, the one the Command tab shows.
     Nothing,
     /// An `encoded=` line per frame entering the encoder.
     Frames,
@@ -135,8 +134,8 @@ enum Report {
 /// lanczos scale, captions, then direction. Cropping and dropping frames first leaves later filters
 /// as few pixels and frames as possible, and reversing last holds the smallest frames, since
 /// `reverse` keeps every one of them in memory. This is mgck's command, without progress reporting:
-/// the tests' reference for what [`job_args`] must produce.
-#[cfg(test)]
+/// what the Command tab shows ([`crate::export::domain::command`]), and the tests' reference for
+/// what [`job_args`] must produce, since progress reporting changes no output byte.
 pub fn single_pass_args(pass: &SinglePass<'_>) -> Vec<OsString> {
     pass_args(pass, Report::Nothing)
 }
