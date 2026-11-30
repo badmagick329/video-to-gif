@@ -1,4 +1,5 @@
 import type { MemoryEstimate } from '../ipc/export';
+import { CustomBadge } from './CommandTab';
 import { ErrorDetails } from './SessionResults';
 import type { Destination } from './useDestination';
 import type { ExportNotice } from './useExport';
@@ -153,6 +154,16 @@ function EstimateRow({
   const row = 'flex items-baseline justify-between text-md';
   const figure = 'font-mono text-base font-medium';
   switch (estimate.state) {
+    case 'custom':
+      return (
+        <p className={row}>
+          <span>
+            {label}
+            <CustomBadge />
+          </span>{' '}
+          <span className='text-dim'>Custom command</span>
+        </p>
+      );
     case 'estimating':
       return (
         <p className={row}>
@@ -199,7 +210,10 @@ function EstimateNote({
   estimates: Partial<Record<FileType, FileTypeEstimate>>;
   playing: boolean;
 }) {
-  const states = Object.values(estimates).map((estimate) => estimate.state);
+  // A custom command has no figure to describe.
+  const states = Object.values(estimates)
+    .map((estimate) => estimate.state)
+    .filter((state) => state !== 'custom');
   if (states.length === 0) return null;
   const pending = states.some(
     (state) => state === 'estimating' || state === 'stale'

@@ -9,6 +9,7 @@ import { hasAudio } from '../ipc/probe';
 import type { ExportNotice } from './useExport';
 import type { ExportJob } from './lib/export-run';
 import {
+  commandEdits,
   exportRequest,
   usePlaying,
   useSizeEstimate,
@@ -41,6 +42,7 @@ import type { Size } from './lib/output-preview';
 import {
   ClipCrop,
   ClipTrim,
+  CommandOverrides,
   ExportRequest,
   SessionResult,
 } from './lib/types';
@@ -58,6 +60,8 @@ export default function SourceEditor({
   trim,
   crop,
   settings,
+  overrides,
+  onOverridesChange,
   gifskiFound,
   results,
   memory,
@@ -74,6 +78,9 @@ export default function SourceEditor({
   trim?: ClipTrim;
   crop?: ClipCrop;
   settings: OutputSettings;
+  /** The commands the user edited in the Command tab, which every request carries. */
+  overrides: CommandOverrides;
+  onOverridesChange: (overrides: CommandOverrides) => void;
   /** Whether the startup check found gifski, so the GIF encoder select offers it. */
   gifskiFound: boolean;
   results: readonly SessionResult[];
@@ -119,7 +126,15 @@ export default function SourceEditor({
   const frames = frameCount(seconds, settings.fps);
   const playing = usePlaying(video);
   // What the estimate, the Command tab and Export each build their request from.
-  const requestInput = { path, info, trim, crop, settings, size };
+  const requestInput = {
+    path,
+    info,
+    trim,
+    crop,
+    settings,
+    size,
+    commands: commandEdits(overrides),
+  };
   // Estimates are background work: they wait while the video plays or an export runs.
   const estimates = useSizeEstimate(requestInput, playing || converting);
   const paging = memory !== null && !memory.fits;
@@ -239,7 +254,17 @@ export default function SourceEditor({
         onCancel={onCancel}
         command={
           destination && (
-            <CommandTab input={requestInput} destination={destination.folder} />
+            <CommandTab
+              input={requestInput}
+              destination={destination.folder}
+              overrides={overrides}
+              onOverride={(fileType, override) => {
+                const next = { ...overrides };
+                if (override) next[fileType] = override;
+                else delete next[fileType];
+                onOverridesChange(next);
+              }}
+            />
           )
         }
         output={

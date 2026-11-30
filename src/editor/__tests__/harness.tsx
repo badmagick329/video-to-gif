@@ -5,7 +5,12 @@ import { useState } from 'react';
 
 import SourceEditor from '../SourceEditor';
 import { defaultOutputSettings } from '../lib/output-settings';
-import type { ClipCrop, ClipTrim, ExportRequest } from '../lib/types';
+import type {
+  ClipCrop,
+  ClipTrim,
+  CommandOverrides,
+  ExportRequest,
+} from '../lib/types';
 import type { MemoryEstimate } from '../../ipc/export';
 import type { SourceInfo } from '../../ipc/probe';
 import { clipBackend, proxyPath } from './tauri';
@@ -37,8 +42,11 @@ export function renderSourceEditor({
     const [trim, setTrim] = useState<ClipTrim>();
     const [crop, setCrop] = useState<ClipCrop>();
     const [settings, setSettings] = useState(defaultOutputSettings);
+    const [overrides, setOverrides] = useState<CommandOverrides>({});
     return (
       <SourceEditor
+        overrides={overrides}
+        onOverridesChange={setOverrides}
         source={{
           id: 1,
           path,

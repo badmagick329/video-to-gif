@@ -20,7 +20,7 @@ import {
   forNewClip,
   usableGifEncoder,
 } from './lib/output-settings';
-import { ClipCrop, ClipTrim } from './lib/types';
+import type { ClipCrop, ClipTrim, CommandOverrides } from './lib/types';
 
 /**
  * The app's window: toolbar, the editor's main area, status bar. It fills the window and never
@@ -36,11 +36,16 @@ export default function Editor({ tools }: { tools: Tools }) {
   // The encoder choice carries over between videos; without gifski a GIF falls back to FFmpeg.
   const settings = usableGifEncoder(chosen, gifskiFound);
   const [edit, setEdit] = useState<{ trim?: ClipTrim; crop?: ClipCrop }>({});
+  // Held here, not in the Command tab, so they outlast a switch of inspector tab and reach the
+  // memory estimate, which is asked from here.
+  const [overrides, setOverrides] = useState<CommandOverrides>({});
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // A new clip starts with no trim or crop, upright, forward and uncaptioned.
+  // A new clip starts with no trim or crop, upright, forward and uncaptioned, and with the app's
+  // own commands: an edit names one source's settings.
   const onOpen = useCallback(() => {
     setEdit({});
     setSettings(forNewClip);
+    setOverrides({});
   }, []);
   const { state, dragging, chooseFile, openPath, close, unplayable } =
     useSource(onOpen);
@@ -48,7 +53,8 @@ export default function Editor({ tools }: { tools: Tools }) {
   const open = state.stage === 'open' ? state : null;
   const saveTo = useDestination(open ? open.path : null);
   const memory = useMemoryEstimate(
-    open ? { info: open.info, ...edit, settings, commands: {} } : null
+    open ? { info: open.info, ...edit, settings } : null,
+    overrides
   );
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
@@ -79,6 +85,8 @@ export default function Editor({ tools }: { tools: Tools }) {
             trim={edit.trim}
             crop={edit.crop}
             settings={settings}
+            overrides={overrides}
+            onOverridesChange={setOverrides}
             gifskiFound={gifskiFound}
             results={results}
             memory={memory}

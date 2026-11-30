@@ -15,7 +15,13 @@ import { hasAudio, type SourceInfo } from '../ipc/probe';
 import { OutputSettings, FileType, fileTypeOrder } from './lib/output-settings';
 import { hasCaptions, renderCaptionImage } from './lib/captions';
 import type { Size } from './lib/output-preview';
-import type { ClipCrop, ClipTrim, ExportRequest } from './lib/types';
+import type {
+  ClipCrop,
+  ClipTrim,
+  CommandOverride,
+  CommandOverrides,
+  ExportRequest,
+} from './lib/types';
 
 /**
  * How long the selection, crop and settings must stay still before an estimate starts. Sliders
@@ -30,7 +36,9 @@ export type FileTypeEstimate =
   | { state: 'ready'; bytes: number }
   /** The figure for earlier settings, shown greyed until the new one lands. */
   | { state: 'stale'; bytes: number }
-  | { state: 'failed'; reason: string };
+  | { state: 'failed'; reason: string }
+  /** The user edited its command, so the app cannot know what it makes. */
+  | { state: 'custom' };
 
 export type EstimateInput = {
   path: string;
@@ -40,18 +48,46 @@ export type EstimateInput = {
   settings: OutputSettings;
   /** The exact output size, which the caption image is drawn at. */
   size: Size;
+  /** The user's edited commands, ticked or not; a request carries only its own file types'. */
+  commands: ExportRequest['commands'];
 };
+
+/** Each saved override's edit, without the generated lines it was made from. */
+export function commandEdits(overrides: CommandOverrides): ExportRequest['commands'] {
+  const edits: ExportRequest['commands'] = {};
+  for (const [type, override] of Object.entries(overrides) as Array<
+    [FileType, CommandOverride]
+  >)
+    edits[type] = override.edit;
+  return edits;
+}
+
+/**
+ * The edits in `commands` for `fileTypes` only. Rust refuses an edit for a file type the request
+ * does not tick, and an unticked file type keeps its edit for when it is ticked again.
+ */
+export function editsFor(
+  commands: ExportRequest['commands'],
+  fileTypes: readonly FileType[]
+): ExportRequest['commands'] {
+  const edits: ExportRequest['commands'] = {};
+  for (const type of fileTypes) {
+    const edit = commands[type];
+    if (edit) edits[type] = edit;
+  }
+  return edits;
+}
 
 /**
  * The `ExportRequest` for `fileTypes` (in `fileTypeOrder`) of `input`, as the size estimate, the
- * Command tab and Export all send it: captions drawn to a PNG at the exact output size, and sound
- * kept only when the source has some.
+ * Command tab and Export all send it: captions drawn to a PNG at the exact output size, sound
+ * kept only when the source has some, and the edited commands of `fileTypes`.
  */
 export async function exportRequest(
   input: EstimateInput,
   fileTypes: FileType[]
 ): Promise<ExportRequest> {
-  const { path, info, trim, crop, settings, size } = input;
+  const { path, info, trim, crop, settings, size, commands } = input;
   const captions = hasCaptions(settings)
     ? ((await renderCaptionImage(settings, size)) ?? undefined)
     : undefined;
@@ -63,7 +99,7 @@ export async function exportRequest(
     settings: { ...settings, fileTypes },
     keepSound: keepSound(settings, info),
     captions,
-    commands: {},
+    commands: editsFor(commands, fileTypes),
   };
 }
 
@@ -116,6 +152,10 @@ type Outcome = { key: string } & ({ bytes: number } | { reason: string });
  * `ESTIMATE_SETTLE_MS` after the last change to the selection, crop or settings, any change
  * kills the one running, and it waits while `paused` (the video playing or an export running).
  * Each run asks only for the ticked file types whose figure is missing or out of date.
+ *
+ * A file type with an edited command is never asked for: Rust gives it no figure, and leaving it
+ * out keeps an edit that the current settings make invalid from refusing the others' estimates.
+ * Its last figure is kept, so Reset to generated shows it again at once if nothing else changed.
  */
 export function useSizeEstimate(
   input: EstimateInput,
@@ -125,8 +165,10 @@ export function useSizeEstimate(
     {}
   );
   const keys = estimateKeys(input);
-  const ticked = fileTypeOrder.filter((type) =>
-    input.settings.fileTypes.includes(type)
+  const custom = (type: FileType) => input.commands[type] !== undefined;
+  // The ticked file types this estimates: those running the app's own command.
+  const ticked =fileTypeOrder.filter(
+    (type) => input.settings.fileTypes.includes(type) && !custom(type)
   );
 
   // The latest render's values, for the timer that fires after them. Declared before the
@@ -192,6 +234,8 @@ export function useSizeEstimate(
   }, [signature, paused]);
 
   const shown: Partial<Record<FileType, FileTypeEstimate>> = {};
+  for (const type of input.settings.fileTypes)
+    if (custom(type)) shown[type] = { state: 'custom' };
   for (const type of ticked) {
     const outcome = outcomes[type];
     if (!outcome) shown[type] = { state: 'estimating' };

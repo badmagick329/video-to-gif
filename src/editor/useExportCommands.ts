@@ -60,7 +60,10 @@ export function useExportCommands(
       );
       let next: Answer;
       try {
-        const request = await exportRequest(input, fileTypes);
+        // The generated commands, whatever the user edited: Rust answers the same either way,
+        // but would refuse outright over an edit the current settings make invalid, which
+        // would hide the block whose Reset to generated fixes it.
+        const request = await exportRequest({ ...input, commands: {} }, fileTypes);
         const commands = await exportCommand(request, destination);
         next = { signature, commands, captions: request.captions !== undefined };
       } catch (error) {

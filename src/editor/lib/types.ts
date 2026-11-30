@@ -70,3 +70,13 @@ export type CommandEdit = {
   /** For a gifski GIF only, and then required. */
   gifski?: string;
 };
+
+/**
+ * A saved edit with the generated lines it was made from. An edit is a snapshot: later changes to
+ * the settings leave it as it is, and `from` is how the Command tab tells that the generated
+ * command has moved on since.
+ */
+export type CommandOverride = { edit: CommandEdit; from: CommandEdit };
+
+/** The editor's saved edits, per file type, ticked or not. Opening another source clears them. */
+export type CommandOverrides = Partial<Record<FileType, CommandOverride>>;

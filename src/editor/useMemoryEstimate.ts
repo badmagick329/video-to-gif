@@ -5,6 +5,8 @@ import {
   type MemoryEstimate,
   type MemoryRequest,
 } from '../ipc/export';
+import type { CommandOverrides } from './lib/types';
+import { commandEdits, editsFor } from './useSizeEstimate';
 
 /** Trim handles fire on every drag step; ask Rust once the selection settles. */
 const SETTLE_MS = 150;
@@ -12,12 +14,18 @@ const SETTLE_MS = 150;
 /**
  * Rust's frame-memory estimate for the current selection, crop and settings: the same figures
  * `run_export` checks, so the export footer can warn and the status bar show the figure before a
- * run. Null with no source open (`request` null), until the first answer, and when Rust finds
- * the request impossible (Export reports that).
+ * run. Ticked file types with an edit in `overrides` are left out, as `run_export` leaves them
+ * out of its check. Null with no source open (`selection` null), until the first answer, and
+ * when Rust finds the request impossible (Export reports that).
  */
 export function useMemoryEstimate(
-  request: MemoryRequest | null
+  selection: Omit<MemoryRequest, 'commands'> | null,
+  overrides: CommandOverrides
 ): MemoryEstimate | null {
+  const request: MemoryRequest | null = selection && {
+    ...selection,
+    commands: editsFor(commandEdits(overrides), selection.settings.fileTypes),
+  };
   // Each answer is kept with the source it was for, so a newly opened source never shows the
   // last one's figures while its own are on the way. A settings change keeps the old figure.
   const [answer, setAnswer] = useState<{
