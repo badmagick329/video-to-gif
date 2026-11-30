@@ -15,7 +15,7 @@ What the user may change is the arguments only. What stays fixed:
 - **The programs.** The app runs `ffmpeg` from PATH, and `gifski` from PATH for a gifski GIF, as argument lists through `std::process::Command`, never through a shell. A line names no program; a pipe, redirect or `&&` in it is an argument like any other.
 - **`RUNNER_ARGS`** go first on every ffmpeg run, and frame-time reporting is added before the output, as for the app's own commands.
 - **The paths.** Tokens stand for the source, the partial file and the caption PNG, and must be whole arguments. Rust substitutes them; the user never names the output. The output keeps the file type's extension and name (`ExportPlan::output_name`) through the partial file, and is published, numbered, cancelled and cleaned up as any other output.
-- **Validation.** Rust checks each override at the IPC boundary before anything runs: the file type is ticked, each line is at most 32 KiB, has no NUL and splits cleanly, each token appears where and as often as the file type needs, and a gifski line is present exactly when the GIF is made by gifski.
+- **Validation.** Rust checks each override at the IPC boundary before anything runs, so a line that names a missing token, misplaces one or cannot be split never reaches a process. The checks are listed in [architecture](../context/architecture.md) *Custom commands*.
 
 ## Consequences
 

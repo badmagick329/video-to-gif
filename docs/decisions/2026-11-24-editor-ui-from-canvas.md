@@ -8,7 +8,7 @@ v0 copied mgck's advanced-mode editor: a web page of stacked cards that scrolls,
 
 ## Decision
 
-The editor's layout and look follow the canvas boards, and mgck stops being the UI spec. The window is fixed and never scrolls as a page: a toolbar, a viewer over a timeline area, an inspector docked on the right, and a status bar ([architecture](../context/architecture.md) *Frontend*). The palette, type and spacing are the boards'.
+The editor's layout and look follow the canvas boards, and mgck stops being the UI spec. The window is fixed and never scrolls as a page: a toolbar, a viewer over the timeline dock, an inspector docked on the right, and a status bar ([architecture](../context/architecture.md) *Frontend*). The palette, type and spacing are the boards'.
 
 Settings keep the behaviour they were ported with. mgck stays the reference for how a setting was built, and the read-only source to compare against when a setting's behaviour is in question.
 
@@ -17,4 +17,4 @@ Settings keep the behaviour they were ported with. mgck stays the reference for 
 - A UI change is checked against the boards, not against mgck. Sizes, timings and file names on the boards are illustrative.
 - Code names drop mgck's "advanced" (there is no simple mode): the settings are `OutputSettings`, and the glossary lists *advanced mode* under Avoid.
 - A new UI feature that the boards do not show needs the owner's go-ahead, as a feature outside the scope does.
-- The layout is checked in headless Edge against the Vite frontend with IPC mocked; the real window (WebView2 in the Tauri frame) still needs its own look.
+- The layout is checked in headless Edge against the Vite frontend with IPC mocked; the real window (WebView2 in the Tauri frame) needs its own look, which the owner gave VTG-11 and VTG-13 before 0.2.0 shipped.

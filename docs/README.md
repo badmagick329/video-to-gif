@@ -17,7 +17,12 @@ The plan and all issues live in YouTrack project `VTG` ("video-to-gif"), read an
 
 ## Working rules for agents
 
+- Run in development with `pnpm install`, then `pnpm tauri dev`. A change is finished only when `pnpm check` passes (fail-fast: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `tsc --noEmit`, ESLint, `vitest run`).
 - Commit with Conventional Commits messages, using the `conventional-commits` skill.
+- Keep the *Status* sentence in *Project in one paragraph* true whenever a Task, epic or release moves.
+- Load the `humanizer` skill before editing the root `README.md`, the public page.
+- Terms copied from mgck's code keep their meaning here unless the glossary says otherwise.
+- Write a plan under `plans/active/` only for work no VTG Task already describes; a VTG Task is the plan for its own work.
 - Record project facts, decisions and the owner's preferences in this collection rather than in agent memory, so the owner can read and edit them.
 - [The v0 scope decision](decisions/2026-11-24-v0-scope.md) and the current epic decide what gets built; the canvas boards are the UI spec ([why](decisions/2026-11-24-editor-ui-from-canvas.md)), and mgck is the reference for how each setting behaves. When a feature is in none of them, ask before building it.
 - The reference repos are read-only: read them, never edit them.
@@ -44,23 +49,23 @@ The plan and all issues live in YouTrack project `VTG` ("video-to-gif"), read an
 | [decisions/2026-11-24-vertical-slices.md](decisions/2026-11-24-vertical-slices.md) | Why the Rust crate is vertical slices with inward-pointing layers, when a slice gains a layer, and what the shared kernel holds. Supersede if the layout changes. |
 | [decisions/2026-11-25-gifski-from-path.md](decisions/2026-11-25-gifski-from-path.md) | The app runs the user's own gifski from PATH as an optional GIF encoder, never linking or bundling the AGPL program; ffmpeg pipes it Y4M frames. Supersede if gifski is bundled or the pipe changes. |
 | [decisions/2026-11-24-webp-anim-encoder.md](decisions/2026-11-24-webp-anim-encoder.md) | Why WebP export uses libwebp_anim over mgck's libwebp, with the size and SSIM/PSNR comparison. Supersede if the WebP encoder changes. |
-| YouTrack project `VTG` ("video-to-gif") | The plan, Tasks, bugs and deferred work; see *The plan* above. |
+| YouTrack project `VTG` ("video-to-gif") | Issues, bugs and feature requests, read and updated through the `youtrack` MCP tools; open work is `project: VTG #Unresolved`. Also the plan: epics and their Tasks, see *The plan* above. |
 
 ## Language
 
-[context/glossary.md](context/glossary.md) is the project's ubiquitous language. Name things with its terms in conversation, code, UI copy, docs and commits. A new concept gets its row in the same change that introduces it. When two names compete or a term stops fitting, ask the user, then rename everywhere or move the old name under *Avoid*. Terms copied from mgck's code keep their meaning here unless the glossary says otherwise.
+[context/glossary.md](context/glossary.md) is the project's ubiquitous language. Name things with its terms in conversation, code, UI copy, docs and commits. A new concept gets its row in the same change that introduces it. When two names compete or a term stops fitting, ask the user, then rename everywhere or move the old name under *Avoid*.
 
 ## Where new documents go
 
-Before writing, search the index and documents for the topic; extend the owning document when one exists. Load the `writing-for-agents` skill before creating or editing any document here, and the `humanizer` skill before editing the root `README.md`.
+Before writing, search the index and documents for the topic; extend the owning document when one exists. Load the `writing-for-agents` skill before creating or editing any document here.
 
 - `context/`: current architecture, conventions, operations and gotchas. One home per topic; point to code and configuration rather than copying them.
 - `decisions/YYYY-MM-DD-topic.md`: ADRs with status (`Proposed`, `Accepted`, `Superseded`), context, decision and consequences. They record rationale, not live state. Mark a superseded ADR and link its replacement.
-- `plans/active/`: substantial unfinished work that no VTG Task already describes, with date, status, scope and acceptance criteria. On completion, move lasting rationale to `decisions/` and current guidance to `context/`, then delete the plan, or move it to `plans/completed/` while its evidence still matters.
+- `plans/active/`: substantial unfinished work, with date, status, scope and acceptance criteria. On completion, move lasting rationale to `decisions/` and current guidance to `context/`, then delete the plan, or move it to `plans/completed/` while its evidence still matters.
 - `research/` and `audits/`: dated findings with sources and status. An audit finding closes only on execution evidence.
-- `artifacts/<task>/`: temporary outputs and helpers. Delete them once the task is verified.
+- `artifacts/<task>/`: temporary outputs and helpers. Delete them once the task, and any deployment, is verified.
 
-A bug, idea or backlog item the user decides to defer becomes an issue in YouTrack project `VTG`, not a document. Raise findings, proposals and questions in chat as usual; open an issue only for work the user has chosen to defer.
+When this index names a YouTrack project, a bug, idea or backlog item the user decides to defer becomes an issue there, not a document. Raise findings, proposals and questions in chat as usual; open an issue only for work the user has chosen to defer.
 
 Create a folder only when it receives a document. This index is the only file at the docs root.
 
@@ -69,9 +74,9 @@ Create a folder only when it receives a document. This index is the only file at
 A change is finished only when these documents describe it. Before reporting or committing:
 
 1. **Find.** Search this collection for the names, paths, commands and terms the change touched. Documents you never opened go stale too. Done when every hit is updated or confirmed still true.
-2. **Replace.** Rewrite changed guidance where it lives, following `writing-for-agents`, so each section reads as current truth on its own. Keep the *Status* sentence in *Project in one paragraph* true.
+2. **Replace.** Rewrite changed guidance where it lives, following `writing-for-agents`, so each section reads as current truth on its own.
 3. **One home.** Each fact lives in the document the index names for its topic; everywhere else links to it. Merge any copies the change created or exposed.
 4. **Lifecycle.** Plans show actual progress, and finished plans leave `plans/active/`. Delete consumed handovers, status snapshots and verified artifacts once their unique facts have moved. Ask before deleting user-authored or uncertain material.
 5. **Language.** Every concept the change introduced or renamed has its glossary row, and no avoided name came back.
 6. **Index.** Rows and inbound links match every added, moved or deleted path.
-7. **Issues.** Every VTG Step the change landed is ticked, with a comment saying what changed and in which commit; every Task whose Done when line the change verified is resolved.
+7. **Issues.** When this index names a YouTrack project, every issue the change resolved or advanced gets a comment saying what changed and in which commit; resolve an issue once its change is verified.

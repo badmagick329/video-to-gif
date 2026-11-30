@@ -26,7 +26,7 @@ The Rust crate has three features from the start (probing a source, previewing i
 
 `probe`, `preview` and later `export` all find and start ffmpeg or ffprobe, and each must run the same program the startup check reported and hide the console window. Copies in each slice would drift; importing from `probe` would break the cross-slice rule.
 
-- Crate-level modules beside the slices form a **shared kernel**: [`process.rs`](../../src-tauri/src/process.rs) (start with no console window and a null stdin) and [`search_path.rs`](../../src-tauri/src/search_path.rs) (find `ffmpeg` and `ffprobe` on PATH as Windows does). Any slice's `infrastructure` may use them.
+- Crate-level modules beside the slices form a **shared kernel**: [`process.rs`](../../src-tauri/src/process.rs) (start with no console window and a null stdin) and [`search_path.rs`](../../src-tauri/src/search_path.rs) (find `ffmpeg` and `ffprobe` on PATH as Windows does; gifski joined them in VTG-15). Any slice's `infrastructure` may use them.
 - The shared kernel imports no slice and holds mechanism only; rules about what to run stay in the slice that owns them.
 - Across slices, a slice now shares its `domain` and the shared kernel, nothing else.
 

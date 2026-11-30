@@ -10,6 +10,8 @@ The version lives in three files and all three must match:
 - `version` under `[package]` in [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml); the next cargo build rewrites `Cargo.lock`, so commit that too
 - `version` in [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json): the installer's filename, its Add/Remove Programs entry and the exe's version resource read this one
 
+The bump commit also updates the prose that names the version: the root [README](../../README.md)'s version and installer filename, and the *Status* sentence in the [index](../README.md).
+
 ## Building the installer
 
 `pnpm tauri build` runs `pnpm build` (type check and Vite), compiles the release exe and wraps it in an NSIS installer. The first run downloads the NSIS toolchain into Tauri's cache. Output:
@@ -31,6 +33,6 @@ Commit the bump as `chore(release): <version>`, tag it `v<version>` (annotated) 
 
 ## Regenerating the icon
 
-The source is [src-tauri/icons/icon.svg](../../src-tauri/icons/icon.svg): an orange loop arrow around a light play button on a dark tile, drawn in the colours of mgck's old `-dg` theme, which the app replaced with the canvas palette in VTG-11 (`accent` in [tailwind.config.js](../../tailwind.config.js) is a near match for the orange). Edit the SVG, then run `pnpm icon`. It runs `tauri icon` on the SVG, which rasterises it itself and rewrites every PNG, `icon.ico` and `icon.icns` in `src-tauri/icons/`, then deletes the `android/` and `ios/` sets it also generates, which this Windows-first app does not ship.
+The source is [src-tauri/icons/icon.svg](../../src-tauri/icons/icon.svg): an orange loop arrow around a light play button on a dark tile, drawn in the colours of mgck's old `-dg` theme, which the app replaced with the canvas palette in VTG-11 (the `--accent` token in [src/index.css](../../src/index.css) is a near match for the orange). Edit the SVG, then run `pnpm icon`. It runs `tauri icon` on the SVG, which rasterises it itself and rewrites every PNG, `icon.ico` and `icon.icns` in `src-tauri/icons/`, then deletes the `android/` and `ios/` sets it also generates, which this Windows-first app does not ship.
 
 Check the 16 px layer of `icon.ico` before committing: it is what the taskbar's small views, Explorer's list view and the window's title bar show. Shapes stay thick there only if strokes stay near 100 units of the 1024 canvas, and the play button stays light so it separates from the orange loop.
