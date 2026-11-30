@@ -14,5 +14,5 @@ The app runs the user's own `gifski` from PATH, the way it runs ffmpeg, and neve
 
 - The `probe` slice's startup check owns the lookup ([architecture](../context/architecture.md) *Finding tools*); the export slice looks gifski up again for each run, like ffmpeg.
 - The gifski build is whatever the user installed. The pipe was verified with gifski 1.32.0, which reads Y4M from stdin, decodes it as BT.709, caps output at about 800 × 600 without `-W`, and resamples to its own `--fps` (*Exporting* in the architecture).
-- A gifski GIF needs two processes per run; a job owns both, cancel kills both, and a failure names whichever process failed first.
+- A gifski GIF needs two processes per run; a job owns both, cancel kills both, and a failure names the process at fault (*gifski GIF* in the [architecture](../context/architecture.md)).
 - The app has no gifski binary to ship, license or update.

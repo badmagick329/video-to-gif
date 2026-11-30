@@ -9,7 +9,7 @@ use std::process::{Child, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::export::domain::progress::ProgressMeter;
 use crate::process::{self, Priority};
@@ -22,6 +22,13 @@ const STDERR_TAIL_LINES: usize = 6;
 /// How often the waiting thread looks for exited processes. Short enough that an exit is noticed
 /// at once by a person, long enough to cost nothing.
 const POLL: Duration = Duration::from_millis(20);
+
+/// How long a stage upstream of a failed one gets to exit on its own before it is killed. A
+/// failing ffmpeg closes the pipe and gifski, given no frames, fails a moment later; the waiter
+/// may see gifski's exit first. Waiting this long lets ffmpeg's own exit, and so its error, be
+/// seen. A gifski that died first costs only this delay: ffmpeg fails on its next write, or is
+/// killed here if it is busy elsewhere (reading its input, filling `reverse`).
+const UPSTREAM_GRACE: Duration = Duration::from_millis(500);
 
 /// A running job: ffmpeg alone, or ffmpeg feeding gifski. Shared between the thread that waits on
 /// it and whoever may cancel it.
@@ -37,6 +44,17 @@ struct Stage {
     program: &'static str,
     child: Child,
     exit: Option<ExitStatus>,
+    /// Whether the job killed this stage after another failed, so its failure is not its own.
+    killed: bool,
+}
+
+/// A stage seen to exit with a failure.
+#[derive(Debug)]
+struct Failure {
+    index: usize,
+    program: &'static str,
+    status: ExitStatus,
+    killed: bool,
 }
 
 /// What [`Job::start`] hands to the waiting thread alongside the job.
@@ -55,7 +73,8 @@ pub struct JobOutput {
 pub enum JobEnd {
     Succeeded,
     /// A process could not start or exited non-zero; `reason` is the tail of the error output of
-    /// the one that failed first (gifski's prefixed with its name).
+    /// the one blamed (gifski's prefixed with its name): ffmpeg when it failed on its own, else
+    /// the first seen to fail.
     Failed {
         reason: String,
     },
@@ -171,10 +190,9 @@ impl Job {
     /// [`Self::finish`], handing each progress line to `on_line` as it arrives.
     pub fn finish_lines(&self, output: JobOutput, mut on_line: impl FnMut(&str)) -> JobEnd {
         let mut shared_errors = String::new();
-        let first_failure = thread::scope(|scope| {
-            // Watches every process while the lines are read, so the first to fail is known (a
-            // gifski that dies makes ffmpeg fail on the broken pipe a moment later) and the rest
-            // are stopped rather than left to finish an output that is lost anyway.
+        let failures = thread::scope(|scope| {
+            // Watches every process while the lines are read, so the order they fail in is known
+            // and the rest are stopped rather than left to finish an output that is lost anyway.
             let waiter = scope.spawn(|| self.wait_all());
             // Read as bytes to the end, whatever they hold: an edited command may also write
             // something else to this pipe, and a reader that stopped at bytes that are not UTF-8
@@ -192,7 +210,7 @@ impl Job {
             }
             waiter.join().expect("job waiter panicked")
         });
-        let mut stderr: Vec<String> = output
+        let stderr: Vec<String> = output
             .stderr
             .into_iter()
             .map(|handle| handle.map_or_else(String::new, |h| h.join().unwrap_or_default()))
@@ -200,26 +218,45 @@ impl Job {
         if self.cancelled.load(Ordering::SeqCst) {
             return JobEnd::Cancelled;
         }
-        match first_failure {
-            Ok(None) => JobEnd::Succeeded,
-            Ok(Some((index, program, status))) => {
-                let text = if output.reports_hold_errors && index == 0 {
-                    shared_errors
-                } else {
-                    std::mem::take(&mut stderr[index])
+        let failures = match failures {
+            Ok(failures) => failures,
+            Err(err) => {
+                return JobEnd::Failed {
+                    reason: err.to_string(),
                 };
-                let reason = tail(&text, STDERR_TAIL_LINES)
-                    .unwrap_or_else(|| format!("{program} exited with {status}"));
-                JobEnd::Failed {
-                    reason: if program == "ffmpeg" {
-                        reason
-                    } else {
-                        format!("{program}: {reason}")
-                    },
-                }
             }
-            Err(err) => JobEnd::Failed {
-                reason: err.to_string(),
+        };
+        let errors = |index: usize| -> &str {
+            if output.reports_hold_errors && index == 0 {
+                &shared_errors
+            } else {
+                &stderr[index]
+            }
+        };
+        // Upstream wins: a failing ffmpeg starves gifski, which may be seen to fail first. Only a
+        // failure the stage reached itself counts, and ffmpeg's broken pipe is gifski's doing, so
+        // without such a failure the first stage seen to fail is blamed.
+        let blamed = failures
+            .iter()
+            .filter(|f| !f.killed && !is_broken_pipe(errors(f.index)))
+            .min_by_key(|f| f.index)
+            .or_else(|| failures.first());
+        let Some(&Failure {
+            index,
+            program,
+            status,
+            ..
+        }) = blamed
+        else {
+            return JobEnd::Succeeded;
+        };
+        let reason = tail(errors(index), STDERR_TAIL_LINES)
+            .unwrap_or_else(|| format!("{program} exited with {status}"));
+        JobEnd::Failed {
+            reason: if program == "ffmpeg" {
+                reason
+            } else {
+                format!("{program}: {reason}")
             },
         }
     }
@@ -241,11 +278,12 @@ impl Job {
     }
 
     /// Waits for every process to exit by polling, so the lock is free between polls and
-    /// [`Self::cancel`] can kill them at any moment. Returns the first process seen to exit with
-    /// a failure, by index and name, with its status; once one has, the others are killed.
-    #[allow(clippy::type_complexity)]
-    fn wait_all(&self) -> std::io::Result<Option<(usize, &'static str, ExitStatus)>> {
-        let mut first_failure = None;
+    /// [`Self::cancel`] can kill them at any moment. Returns the processes that exited with a
+    /// failure, in the order seen. Once one has, those downstream of it are killed at once and
+    /// those upstream after [`UPSTREAM_GRACE`].
+    fn wait_all(&self) -> std::io::Result<Vec<Failure>> {
+        let mut failures: Vec<Failure> = Vec::new();
+        let mut first_seen_at = None;
         loop {
             {
                 let mut stages = self.lock_stages();
@@ -254,18 +292,29 @@ impl Job {
                         && let Some(status) = stage.child.try_wait()?
                     {
                         stage.exit = Some(status);
-                        if !status.success() && first_failure.is_none() {
-                            first_failure = Some((index, stage.program, status));
+                        if !status.success() {
+                            failures.push(Failure {
+                                index,
+                                program: stage.program,
+                                status,
+                                killed: stage.killed,
+                            });
                         }
                     }
                 }
-                if first_failure.is_some() {
-                    for stage in stages.iter_mut().filter(|stage| stage.exit.is_none()) {
-                        let _ = stage.child.kill();
+                if let Some(first) = failures.first() {
+                    let seen_at = *first_seen_at.get_or_insert_with(Instant::now);
+                    let grace_over = seen_at.elapsed() >= UPSTREAM_GRACE;
+                    for (index, stage) in stages.iter_mut().enumerate() {
+                        if stage.exit.is_none() && (index > first.index || grace_over) {
+                            // Fails only if the process already exited, which the next poll sees.
+                            let _ = stage.child.kill();
+                            stage.killed = true;
+                        }
                     }
                 }
                 if stages.iter().all(|stage| stage.exit.is_some()) {
-                    return Ok(first_failure);
+                    return Ok(failures);
                 }
             }
             thread::sleep(POLL);
@@ -292,6 +341,7 @@ impl Stage {
             program,
             child,
             exit: None,
+            killed: false,
         }
     }
 }
@@ -314,6 +364,18 @@ fn is_report(line: &str) -> bool {
     })
 }
 
+/// Whether ffmpeg's error text shows it failed writing to a pipe whose reader had gone, which is
+/// what a dying gifski does to it. ffmpeg's output-stream (`[vost#`) or output-file (`[out#`)
+/// context then reports the write error, which on Windows is EINVAL ("Invalid argument", seen
+/// with ffmpeg N-124716 as `Error submitting a packet to the muxer: Invalid argument`) and EPIPE
+/// elsewhere. A failure of ffmpeg's own, such as an input it cannot open, names another context.
+fn is_broken_pipe(errors: &str) -> bool {
+    errors.lines().map(str::trim_end).any(|line| {
+        (line.starts_with("[vost#") || line.starts_with("[out#"))
+            && (line.ends_with(": Invalid argument") || line.ends_with(": Broken pipe"))
+    })
+}
+
 /// The last `lines` non-empty lines of `text`, joined by newlines.
 fn tail(text: &str, lines: usize) -> Option<String> {
     let kept: Vec<&str> = text
@@ -327,7 +389,35 @@ fn tail(text: &str, lines: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_report, tail};
+    use super::{is_broken_pipe, is_report, tail};
+
+    #[test]
+    fn a_broken_pipe_is_told_apart_from_ffmpegs_own_failures() {
+        // What ffmpeg N-124716 prints on Windows when gifski exits before reading its frames.
+        let broken_pipe = "\
+[vost#0:0/wrapped_avframe @ 0000017f2a7050c0] Error submitting a packet to the muxer: Invalid argument\r
+    Last message repeated 1 times\r
+[out#0/yuv4mpegpipe @ 0000017f2a689500] Error muxing a packet\r
+[out#0/yuv4mpegpipe @ 0000017f2a689500] Task finished with error code: -22 (Invalid argument)\r
+[out#0/yuv4mpegpipe @ 0000017f2a689500] Error writing trailer: Invalid argument\r
+[out#0/yuv4mpegpipe @ 0000017f2a689500] Error closing file: Invalid argument\r
+";
+        assert!(is_broken_pipe(broken_pipe));
+        assert!(is_broken_pipe(
+            "[out#0/yuv4mpegpipe @ 0x1] Error writing trailer: Broken pipe\n"
+        ));
+        let unreadable_input = "\
+[in#0 @ 00000286a54d3300] moov atom not found\r
+[in#0 @ 00000286a54d2d40] Error opening input: Invalid data found when processing input\r
+Error opening input file broken.mp4.\r
+Error opening input files: Invalid data found when processing input\r
+";
+        assert!(!is_broken_pipe(unreadable_input));
+        assert!(!is_broken_pipe(
+            "[vf#0:0 @ 000001] Error: max_colors=1 is out of range: Invalid argument\n"
+        ));
+        assert!(!is_broken_pipe(""));
+    }
 
     #[test]
     fn a_failures_reason_is_the_last_lines_of_stderr() {
