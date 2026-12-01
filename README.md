@@ -2,6 +2,8 @@
 
 A Windows desktop app for turning videos into GIF, WebP and MP4 using your own `ffmpeg` and optional `gifski`.
 
+https://github.com/user-attachments/assets/4f427af9-6431-43d9-9f0b-c3ba5f278da7
+
 - **Visual editor:** Trim, crop, resize and preview the output live beside the source.
 - **Multi-format export:** Export GIF, WebP and MP4 in one run, with background size estimates beforehand and copy-to-clipboard files after.
 - **Editable commands:** Inspect, copy or edit the `ffmpeg` and `gifski` arguments for each format, then export with your version.
