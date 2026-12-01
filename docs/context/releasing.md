@@ -1,6 +1,6 @@
 # Releasing
 
-A release is one unsigned NSIS installer, built locally with `pnpm tauri build` and attached to a GitHub Release on the version's tag (see *Publishing*). 0.1.0 predates this and was handed out by hand. Code signing, auto-update and CI are later work ([v0 scope](../decisions/2026-11-24-v0-scope.md)); until signing lands, SmartScreen warns on first run and the root [README](../../README.md) tells users to click *More info*, then *Run anyway*.
+A release is one unsigned NSIS installer, built locally with `pnpm tauri build` and attached to a GitHub Release on the version's tag (see *Publishing*). 0.1.0 predates this and was handed out by hand. Code signing, auto-update and CI are later work ([v0 scope](../decisions/2026-11-24-v0-scope.md)); until signing lands, SmartScreen warns on first run.
 
 ## Bumping the version
 
@@ -10,7 +10,7 @@ The version lives in three files and all three must match:
 - `version` under `[package]` in [src-tauri/Cargo.toml](../../src-tauri/Cargo.toml); the next cargo build rewrites `Cargo.lock`, so commit that too
 - `version` in [src-tauri/tauri.conf.json](../../src-tauri/tauri.conf.json): the installer's filename, its Add/Remove Programs entry and the exe's version resource read this one
 
-The bump commit also updates the prose that names the version: the root [README](../../README.md)'s version and installer filename, and the *Status* sentence in the [index](../README.md).
+The bump commit also updates the prose that names the version: the root [README](../../README.md)'s installer filename, and the *Status* sentence in the [index](../README.md).
 
 ## Building the installer
 

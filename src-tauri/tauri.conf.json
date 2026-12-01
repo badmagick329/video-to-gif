@@ -33,8 +33,8 @@
     "publisher": "mgck",
     "copyright": "Copyright (c) 2026 mgck",
     "category": "Video",
-    "shortDescription": "Turn videos into GIF, WebP and MP4 with your own ffmpeg",
-    "longDescription": "A desktop app that turns a video into GIF, WebP or MP4 by running the ffmpeg and ffprobe on your PATH. Trim, crop, resize, change speed and direction, and add captions, then see each file's size before you export.",
+    "shortDescription": "Turn videos into GIF, WebP and MP4 with your own ffmpeg and gifski",
+    "longDescription": "A desktop app that turns a video into GIF, WebP or MP4 by running the ffmpeg, ffprobe and optional gifski on your PATH. Trim, crop, resize, change speed and direction, add captions, see each file's size before exporting, and inspect, copy or edit the export commands.",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
